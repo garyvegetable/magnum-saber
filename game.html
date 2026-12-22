@@ -28,6 +28,7 @@
     <a class="nav-back" href="./index.html">← 展台</a>
     <div class="hud-top-right">
       <button type="button" class="top-btn" id="btn-audio" aria-pressed="false">音效</button>
+      <button type="button" class="top-btn" id="btn-menu-top" hidden>选图</button>
       <button type="button" class="top-btn" id="btn-restart-top" hidden>重赛</button>
     </div>
   </header>
@@ -42,6 +43,9 @@
       </div>
       <div class="time-val" id="race-time">00.00s</div>
     </div>
+
+    <div class="turn-warn" id="turn-warn" hidden>◀ 急弯减速!</div>
+    <div class="callout-pop" id="callout-pop" hidden>PERFECT!</div>
 
     <canvas class="minimap" id="minimap" width="160" height="160" aria-label="赛道小地图"></canvas>
 
@@ -61,19 +65,26 @@
     </div>
 
     <div class="hud-br">
+      <div class="combo-pill" id="combo-pill" hidden>SPARK ×1</div>
       <div class="meter tornado-meter" id="tornado-meter">
         <div class="meter-head"><span>龙卷风能量</span><span id="energy-pct">42%</span></div>
         <div class="meter-bar meter-bar-lg"><div class="meter-fill fill-energy" id="energy-fill"></div></div>
       </div>
-      <div class="controls-hint">按住 <b>W / ↑</b> 加速 · 松开/<b>S</b> 过弯降速 · 满能量 <b>Space</b> 冲锋龙卷风</div>
+      <div class="controls-hint"><b>W/↑</b> 加速 · <b>A/D</b> 换道吃箭头 · <b>Space</b> 冲锋龙卷风</div>
     </div>
   </div>
 
   <!-- Touch Controls (shown cleanly on narrow / touch devices) -->
   <div class="touch-pad" id="touch-pad" hidden>
-    <button type="button" class="touch-btn touch-brake" id="btn-brake">减速过弯</button>
-    <button type="button" class="touch-btn touch-boost" id="btn-tornado">龙卷风</button>
-    <button type="button" class="touch-btn touch-gas" id="btn-gas">按住加速</button>
+    <div class="touch-left">
+      <button type="button" class="touch-btn touch-lane" id="btn-lane-l" aria-label="左道">◀</button>
+      <button type="button" class="touch-btn touch-lane" id="btn-lane-r" aria-label="右道">▶</button>
+      <button type="button" class="touch-btn touch-brake" id="btn-brake">刹车</button>
+    </div>
+    <div class="touch-right">
+      <button type="button" class="touch-btn touch-boost" id="btn-tornado">龙卷风</button>
+      <button type="button" class="touch-btn touch-gas" id="btn-gas">加速</button>
+    </div>
   </div>
 
   <!-- Manga Cut-In Banner -->
@@ -82,16 +93,45 @@
     <span class="cutin-text" id="cutin-text">行けっ！マグナムトルネード！</span>
   </div>
 
-  <!-- Countdown Overlay -->
   <div class="countdown" id="countdown" hidden>3</div>
 
-  <!-- Title Overlay (live orbiting 3D track underneath!) -->
+  <!-- Title Overlay: 3 Tracks + 3 Setups + Leaderboard -->
   <div class="overlay" id="title-overlay">
     <div class="title-card">
-      <div class="title-kicker">#01 vs #02 · JCJC 立体立交杯</div>
+      <div class="title-kicker">#01 冲锋战神 vs #02 音速战神</div>
       <h1 class="title-h1">冲锋战神</h1>
       <div class="title-sub">MAGNUM SABER · 轨道极速竞速</div>
-      <p class="title-desc">不需要打方向盘——赌住弯道极速边缘擦轨蓄能，在跳台与直道引爆<strong>冲锋龙卷风</strong>绝杀音速战神！</p>
+
+      <div class="picker-group">
+        <div class="picker-label">选择赛道</div>
+        <div class="picker-row" id="track-picker" role="radiogroup" aria-label="选择赛道">
+          <button type="button" class="pick-btn is-active" data-track="jcjc">
+            <strong>JCJC 立体杯</strong><span>均衡 · 立交跳台</span>
+          </button>
+          <button type="button" class="pick-btn" data-track="horizon">
+            <strong>夕阳海岸线</strong><span>高速 · 黄昏公路</span>
+          </button>
+          <button type="button" class="pick-btn" data-track="hairpin">
+            <strong>鬼哭发卡弯</strong><span>极限 · 火星连击</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="picker-group">
+        <div class="picker-label">战前调校</div>
+        <div class="picker-row" id="setup-picker" role="radiogroup" aria-label="战前调校">
+          <button type="button" class="pick-btn" data-setup="plasma">
+            <strong>等离子马达</strong><span>极速+8% · 易漂</span>
+          </button>
+          <button type="button" class="pick-btn is-active" data-setup="atomic">
+            <strong>原子均衡</strong><span>全能 · 稳健</span>
+          </button>
+          <button type="button" class="pick-btn" data-setup="torque">
+            <strong>扭力弯道王</strong><span>抓地+22% · 快充</span>
+          </button>
+        </div>
+      </div>
+
       <div class="title-meta" id="best-banner"></div>
       <button type="button" class="cta-btn" id="btn-start">开始竞速</button>
     </div>
@@ -102,14 +142,17 @@
     <div class="title-card finish-card">
       <div class="finish-rank" id="finish-rank">S</div>
       <h2 class="finish-title" id="finish-title">冠军！冲线！</h2>
+      <div class="finish-track" id="fin-track-name">JCJC 立体杯</div>
       <dl class="finish-stats">
         <div><dt>完赛时间</dt><dd id="fin-time">00.00s</dd></div>
         <div><dt>最快单圈</dt><dd id="fin-lap">--</dd></div>
-        <div><dt>脱轨次数</dt><dd id="fin-outs">0</dd></div>
-        <div><dt>龙卷风</dt><dd id="fin-tornados">0 次</dd></div>
+        <div><dt>极速 / 连击</dt><dd id="fin-combo">--</dd></div>
+        <div><dt>脱轨 / 必杀</dt><dd id="fin-outs">0 / 0</dd></div>
       </dl>
+      <ol class="lb-list" id="lb-list" aria-label="本机赛道排行榜"></ol>
       <div class="finish-actions">
         <button type="button" class="cta-btn" id="btn-replay">再来一局</button>
+        <button type="button" class="sec-btn" id="btn-poster-card">导出战绩海报</button>
         <button type="button" class="sec-btn" id="btn-share">复制挑战链接</button>
       </div>
     </div>
