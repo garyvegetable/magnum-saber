@@ -47,22 +47,22 @@ const THEMES = {
     exposure: 0.98,
     bloomStrength: 0.16,
     bloomThreshold: 1.45,
-    keyColor: 0xfff4e0,
-    keyIntensity: 2.35,
+    keyColor: 0xfff8ee,
+    keyIntensity: 2.15,
     keyPos: [5.5, 8.2, 5.2],
-    fillColor: 0x62a4ff,
-    fillIntensity: 0.95,
-    fillPos: [-6.0, 3.8, 2.5],
-    rimColor: 0x2de2ff,
-    rimIntensity: 2.1,
+    fillColor: 0xc8e0ff,
+    fillIntensity: 1.35,
+    fillPos: [-6.0, 3.8, 3.2],
+    rimColor: 0x5be8ff,
+    rimIntensity: 1.9,
     rimPos: [-3.8, 3.4, -6.2],
     accentColor: 0xe6202c,
-    accentIntensity: 1.25,
+    accentIntensity: 0.95,
     accentPos: [4.8, 1.8, -5.0],
-    hemiSky: 0x7cb6ff,
-    hemiGround: 0x0b1630,
-    hemiIntensity: 0.62,
-    envIntensity: 0.88,
+    hemiSky: 0xd0e4ff,
+    hemiGround: 0x3c5b92,
+    hemiIntensity: 0.95,
+    envIntensity: 0.96,
     floorColor: 0x0a1428,
     floorRoughness: 0.72,
     floorMetalness: 0.14,
@@ -141,8 +141,14 @@ const state = {
   camPreset: 'hero',
   mangaOn: true,
   soundOn: false,
-  quality: 'lite',
+  quality: 'full',
   autoOrbit: false,
+  directorOn: false,
+  directorTime: 0,
+  launchActive: false,
+  launchTime: 0,
+  pointerX: 0,
+  pointerY: 0,
   speed: 0,
   targetSpeed: 0,
   trackOffset: 0,
@@ -163,10 +169,11 @@ const glCanvas = document.getElementById('gl-canvas');
 const speedCanvas = document.getElementById('speedline-canvas');
 const speedCtx = speedCanvas.getContext('2d');
 const impactFlash = document.getElementById('impact-flash');
+const cutinBanner = document.getElementById('cutin-banner');
+const cutinText = document.getElementById('cutin-text');
 const loaderEl = document.getElementById('loader');
 const loaderFill = document.getElementById('loader-fill');
 const loaderText = document.getElementById('loader-text');
-const loaderFileBtn = document.getElementById('loader-file-btn');
 const speedNumEl = document.getElementById('speed-num');
 const speedLabelEl = document.getElementById('speed-label');
 const specDrawer = document.getElementById('spec-drawer');
@@ -174,8 +181,6 @@ const specGeomEl = document.getElementById('spec-geom');
 const specQualityEl = document.getElementById('spec-quality');
 const specFpsEl = document.getElementById('spec-fps');
 const toastEl = document.getElementById('toast');
-const dropOverlay = document.getElementById('drop-overlay');
-const fileInput = document.getElementById('glb-file-input');
 
 // ============================================================================
 // Core Three.js Renderer, Scene, Camera, Post-Processing
@@ -229,11 +234,13 @@ controls.maxPolarAngle = Math.PI * 0.488; // Never clip beneath track floor
 controls.target.copy(initCam.target);
 controls.update();
 
-// Cancel camera tween / auto-orbit immediately when user drags
+// Cancel camera tween / auto-orbit / director / launch immediately when user drags
 controls.addEventListener('start', () => {
   state.camTween = null;
-  if (state.autoOrbit) {
+  state.launchActive = false;
+  if (state.autoOrbit || state.directorOn) {
     state.autoOrbit = false;
+    state.directorOn = false;
     syncCamButtons('hero');
   }
 });
@@ -263,7 +270,8 @@ function buildStudioEnv(mode) {
   const envScene = new THREE.Scene();
 
   if (mode === 'circuit') {
-    envScene.background = new THREE.Color(0x07142e);
+    // Rich steel-blue showroom base (prevents pitch-black bruises on concave white body panels)
+    envScene.background = new THREE.Color(0x23385e);
     const addStrip = (w, h, color, pos, lookAt = [0, 0, 0]) => {
       const m = new THREE.Mesh(
         new THREE.PlaneGeometry(w, h),
@@ -273,13 +281,14 @@ function buildStudioEnv(mode) {
       m.lookAt(...lookAt);
       envScene.add(m);
     };
-    // Crisp overhead racing lightbars for authentic toy-resin specular streaks
-    addStrip(16, 1.8, 0xffffff, [0, 9.5, 0], [0, 0, 0]);
-    addStrip(14, 1.1, 0x86d5ff, [0, 7.2, 6.2], [0, 0, 0]);
-    addStrip(14, 1.0, 0xffd782, [5.8, 6.0, -2.0], [0, 0, 0]);
-    addStrip(14, 1.1, 0x20d8ff, [-6.5, 3.2, -2.5], [0, 0, 0]);
-    addStrip(12, 0.9, 0xe6202c, [6.5, 2.1, -4.5], [0, 0, 0]);
-    addStrip(18, 18, 0x0b1a36, [0, -6.0, 0], [0, 0, 0]);
+    // Overhead softbox ceiling + clean side wrap-around diffusers (Porsche/Tamiya studio style)
+    addStrip(18, 4.5, 0xffffff, [0, 9.5, 0], [0, 0, 0]);
+    addStrip(18, 3.2, 0xdcf0ff, [0, 6.8, 7.2], [0, 0, 0]);
+    addStrip(16, 4.0, 0xebf4ff, [9.5, 2.8, 2.0], [0, 0.5, 0]);
+    addStrip(16, 4.0, 0xd8ebff, [-9.5, 2.8, 2.0], [0, 0.5, 0]);
+    addStrip(14, 1.6, 0xffe4a8, [5.8, 5.8, -3.5], [0, 0, 0]);
+    addStrip(14, 2.0, 0x4de0ff, [-6.5, 3.0, -4.5], [0, 0, 0]);
+    addStrip(18, 18, 0x1a2c4f, [0, -6.0, 0], [0, 0, 0]);
   } else if (mode === 'studio') {
     envScene.background = new THREE.Color(0xeef2f7);
     const addBox = (w, h, color, pos) => {
@@ -663,6 +672,231 @@ haloRing.rotation.x = -Math.PI / 2;
 haloRing.position.set(0, 0.005, 0.02);
 scene.add(haloRing);
 
+// Expanding subtle sonar pulse ring on the showcase turntable
+const pulseRing = new THREE.Mesh(
+  new THREE.RingGeometry(0.95, 1.0, 96),
+  new THREE.MeshBasicMaterial({
+    color: 0x24e4ff,
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0.25,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  })
+);
+pulseRing.rotation.x = -Math.PI / 2;
+pulseRing.position.set(0, 0.006, 0.02);
+scene.add(pulseRing);
+
+// Atmospheric Stadium Arena horizon pylons & glowing rim backdrop (zero roof clutter)
+const arenaGroup = new THREE.Group();
+const pylonMat = new THREE.MeshBasicMaterial({
+  color: 0x24e4ff,
+  transparent: true,
+  opacity: 0.55,
+});
+const pylonHousingMat = new THREE.MeshBasicMaterial({ color: 0x0b1630 });
+for (let i = 0; i < 10; i++) {
+  const z = -34 + i * 7.2;
+  [-8.6, 8.6].forEach((x) => {
+    const p = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.24, 5.8, 0.24), pylonHousingMat);
+    body.position.y = 2.9;
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.06, 4.6, 0.08), pylonMat);
+    strip.position.set(x > 0 ? -0.14 : 0.14, 3.0, 0);
+    p.add(body, strip);
+    p.position.set(x, 0, z);
+    arenaGroup.add(p);
+  });
+}
+
+// Huge soft atmospheric horizon glow disc behind the car (pops snow-white silhouette!)
+function makeArenaBackdropTex() {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 512;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(256, 290, 20, 256, 290, 250);
+  g.addColorStop(0.0, 'rgba(36, 178, 255, 0.42)');
+  g.addColorStop(0.45, 'rgba(14, 86, 216, 0.18)');
+  g.addColorStop(1.0, 'rgba(4, 10, 24, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 512, 512);
+  return new THREE.CanvasTexture(c);
+}
+const arenaHalo = new THREE.Mesh(
+  new THREE.PlaneGeometry(24, 12),
+  new THREE.MeshBasicMaterial({
+    map: makeArenaBackdropTex(),
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    opacity: 0.72,
+  })
+);
+arenaHalo.position.set(0, 2.6, -15.5);
+arenaGroup.add(arenaHalo);
+scene.add(arenaGroup);
+
+// ============================================================================
+// Surgical Car Light Kit (measured directly to Magnum Saber geometry!)
+//   Headlights: x = ±0.52, y = 0.42, z = +1.76
+//   Taillights: x = ±0.64, y = 0.47, z = -1.96
+//   Wingtips:   x = ±0.89, y = 0.99, z = -2.02
+// ============================================================================
+
+const carRoot = new THREE.Group();
+scene.add(carRoot);
+
+const carLightKit = new THREE.Group();
+carRoot.add(carLightKit);
+
+function makeRadialGlowTex(inner, mid, outer) {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(64, 64, 4, 64, 64, 62);
+  g.addColorStop(0.0, inner);
+  g.addColorStop(0.35, mid);
+  g.addColorStop(1.0, outer);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(c);
+}
+
+const headGlowTex = makeRadialGlowTex('rgba(255,250,210,0.95)', 'rgba(255,220,120,0.42)', 'rgba(255,200,80,0)');
+const tailGlowTex = makeRadialGlowTex('rgba(255,80,80,0.95)', 'rgba(230,28,44,0.48)', 'rgba(230,28,44,0)');
+
+// Soft ground throw pool ahead of the nose (+Z)
+const headPoolMat = new THREE.MeshBasicMaterial({
+  map: makeRadialGlowTex('rgba(255,244,195,0.48)', 'rgba(130,210,255,0.16)', 'rgba(20,60,120,0)'),
+  transparent: true,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending,
+  opacity: 0.72,
+});
+const headPool = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 5.2), headPoolMat);
+headPool.rotation.x = -Math.PI / 2;
+headPool.position.set(0, 0.008, 3.85);
+carLightKit.add(headPool);
+
+// Subtle underbody cobalt neon glow hugging the track floor
+const underglowMat = new THREE.MeshBasicMaterial({
+  map: makeRadialGlowTex('rgba(43,180,255,0.52)', 'rgba(14,86,216,0.22)', 'rgba(14,86,216,0)'),
+  transparent: true,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending,
+  opacity: 0.72,
+});
+const underglow = new THREE.Mesh(new THREE.PlaneGeometry(2.65, 4.9), underglowMat);
+underglow.rotation.x = -Math.PI / 2;
+underglow.position.set(0, 0.007, 0.02);
+carLightKit.add(underglow);
+
+// Volumetric headlight flares + subtle angled beams
+const headlightMat = new THREE.SpriteMaterial({
+  map: headGlowTex,
+  transparent: true,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending,
+  opacity: 0.85,
+});
+const beamMat = new THREE.MeshBasicMaterial({
+  map: makeRadialGlowTex('rgba(255,244,205,0.34)', 'rgba(200,235,255,0.10)', 'rgba(100,180,255,0)'),
+  transparent: true,
+  depthWrite: false,
+  side: THREE.DoubleSide,
+  blending: THREE.AdditiveBlending,
+  opacity: 0.52,
+});
+[-0.64, 0.64].forEach((x) => {
+  const sp = new THREE.Sprite(headlightMat);
+  sp.position.set(x, 0.44, 1.72);
+  sp.scale.set(0.58, 0.28, 1);
+  carLightKit.add(sp);
+
+  const beam = new THREE.Mesh(new THREE.PlaneGeometry(0.68, 3.2), beamMat);
+  beam.rotation.x = -Math.PI / 2 + 0.06;
+  beam.position.set(x, 0.22, 3.55);
+  carLightKit.add(beam);
+});
+
+// Rear crimson taillight LED flares + sleek horizontal speed streaks
+const taillightMat = new THREE.SpriteMaterial({
+  map: tailGlowTex,
+  transparent: true,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending,
+  opacity: 0.85,
+});
+const tailStreakMat = new THREE.MeshBasicMaterial({
+  color: 0xff2238,
+  transparent: true,
+  depthWrite: false,
+  side: THREE.DoubleSide,
+  blending: THREE.AdditiveBlending,
+  opacity: 0.0,
+});
+[-0.68, 0.68].forEach((x) => {
+  const sp = new THREE.Sprite(taillightMat);
+  sp.position.set(x, 0.54, -1.96);
+  sp.scale.set(0.56, 0.22, 1);
+  carLightKit.add(sp);
+
+  const streak = new THREE.Mesh(new THREE.PlaneGeometry(0.055, 2.8), tailStreakMat);
+  streak.rotation.x = Math.PI / 2;
+  streak.position.set(x, 0.54, -3.36);
+  carLightKit.add(streak);
+});
+
+// Aerodynamic wingtip vortex ribbons peeling off both rear wing endplates!
+const wingtipMat = new THREE.ShaderMaterial({
+  transparent: true,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending,
+  side: THREE.DoubleSide,
+  uniforms: {
+    uTime: { value: 0 },
+    uIntensity: { value: 0 },
+  },
+  vertexShader: `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: `
+    uniform float uTime;
+    uniform float uIntensity;
+    varying vec2 vUv;
+    void main() {
+      float taper = 1.0 - vUv.x;
+      float wave = 0.72 + 0.28 * sin(vUv.x * 14.0 - uTime * 24.0);
+      float edge = sin(vUv.y * 3.14159265);
+      vec3 col = mix(vec3(0.18, 0.88, 1.0), vec3(1.0, 0.92, 0.55), taper * 0.4);
+      gl_FragColor = vec4(col * 1.35, taper * edge * wave * uIntensity);
+    }
+  `,
+});
+const wingtipRibbons = new THREE.Group();
+[-0.89, 0.89].forEach((x) => {
+  const pts = [];
+  for (let i = 0; i <= 24; i++) {
+    const t = i / 24;
+    pts.push(new THREE.Vector3(
+      x + Math.sin(t * 9.0) * 0.06 * (x > 0 ? 1 : -1),
+      0.99 - t * 0.14 + Math.cos(t * 8.0) * 0.04,
+      -2.02 - t * 4.4
+    ));
+  }
+  const curve = new THREE.CatmullRomCurve3(pts);
+  const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 32, 0.024, 6, false), wingtipMat);
+  wingtipRibbons.add(tube);
+});
+carRoot.add(wingtipRibbons);
+
 // ============================================================================
 // Signature VFX: 「冲锋龙卷风 · MAGNUM TORNADO」 Vortex, Trails & Sparks
 // ============================================================================
@@ -838,8 +1072,6 @@ vfxGroup.add(sparks);
 // Car Root & GLB Loader (with Meshopt + auto-grounding + crisp material tuning)
 // ============================================================================
 
-const carRoot = new THREE.Group();
-scene.add(carRoot);
 let currentModel = null;
 
 // ============================================================================
@@ -1062,7 +1294,8 @@ function tuneCarMaterial(mesh) {
     if (mat.map) mat.map.anisotropy = maxAniso;
     if (mat.normalMap) {
       mat.normalMap.anisotropy = maxAniso;
-      mat.normalScale?.set(0.95, 0.95);
+      // Soften normal scale so minor scan ripples never read as grime on white paint
+      mat.normalScale?.set(0.32, 0.32);
     }
     if (mat.roughnessMap) mat.roughnessMap.anisotropy = maxAniso;
     // Slight glossy boost so pearl-white body & decals gleam under softboxes
@@ -1114,7 +1347,8 @@ function mountLoadedGLTF(gltf, label, isBuiltin = false) {
   root.traverse((child) => {
     if (child.isMesh) {
       child.castShadow = true;
-      child.receiveShadow = true;
+      // Avoid blotchy self-shadow acne on concave white door panels from 2K shadow map
+      child.receiveShadow = false;
       tuneCarMaterial(child);
       const geo = child.geometry;
       if (geo.index) {
@@ -1148,7 +1382,115 @@ function mountLoadedGLTF(gltf, label, isBuiltin = false) {
   loaderText.textContent = '进场完成！';
   setTimeout(() => {
     loaderEl.classList.add('is-done');
+    if (!REDUCED_MOTION && !state.launchActive && !window.__SKIP_LAUNCH__) {
+      triggerCutin("冲锋战神 · LET'S & GO!");
+      state.launchActive = true;
+      state.launchTime = 0;
+    }
   }, 220);
+}
+
+function triggerCutin(text) {
+  if (!cutinBanner || REDUCED_MOTION) return;
+  cutinText.textContent = text;
+  cutinBanner.classList.remove('is-playing');
+  void cutinBanner.offsetWidth;
+  cutinBanner.classList.add('is-playing');
+}
+
+// One-click 1600×900 Japanese Manga Cover Poster Exporter
+function exportPosterPNG() {
+  composer.render();
+  const src = glCanvas;
+  const W = 1600;
+  const H = 900;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext('2d');
+
+  // Center-crop / cover live WebGL frame
+  const sw = src.width;
+  const sh = src.height;
+  const scale = Math.max(W / sw, H / sh);
+  const dw = sw * scale;
+  const dh = sh * scale;
+  ctx.drawImage(src, (W - dw) / 2, (H - dh) / 2, dw, dh);
+
+  // Subtle corner Ben-Day halftone vignette
+  ctx.save();
+  ctx.fillStyle = state.theme === 'circuit' ? 'rgba(43, 132, 255, 0.22)' : 'rgba(13, 17, 26, 0.18)';
+  for (let y = 0; y < H; y += 16) {
+    for (let x = 0; x < W; x += 16) {
+      const dist = Math.hypot((x - W * 0.5) / (W * 0.55), (y - H * 0.5) / (H * 0.55));
+      if (dist > 0.72) {
+        ctx.beginPath();
+        ctx.arc(x, y, Math.min(3.5, (dist - 0.65) * 6), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+  ctx.restore();
+
+  // Sharp comic panel border
+  ctx.strokeStyle = state.theme === 'circuit' ? '#FFD12B' : '#0D111A';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(20, 20, W - 40, H - 40);
+
+  // Top-left #1 emblem + title
+  ctx.save();
+  ctx.translate(58, 52);
+  ctx.transform(1, 0, -0.18, 1, 0, 0);
+  ctx.fillStyle = '#E6202C';
+  ctx.fillRect(6, 6, 74, 74);
+  ctx.fillStyle = '#FFD12B';
+  ctx.strokeStyle = '#0D111A';
+  ctx.lineWidth = 5;
+  ctx.fillRect(0, 0, 74, 74);
+  ctx.strokeRect(0, 0, 74, 74);
+  ctx.fillStyle = '#0D111A';
+  ctx.font = '900 48px "Dela Gothic One", "PingFang SC", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('1', 37, 54);
+  ctx.textAlign = 'left';
+  ctx.font = '900 56px "Dela Gothic One", "PingFang SC", sans-serif';
+  ctx.lineWidth = 9;
+  ctx.strokeStyle = '#0D111A';
+  ctx.strokeText('冲锋战神', 98, 52);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillText('冲锋战神', 98, 52);
+  ctx.font = '900 22px "Noto Sans SC", sans-serif';
+  ctx.fillStyle = '#2B84FF';
+  ctx.fillText("MAGNUM SABER · LET'S & GO!!", 100, 82);
+  ctx.restore();
+
+  // Bottom-right manga SFX stamp
+  ctx.save();
+  ctx.translate(W - 64, H - 56);
+  ctx.rotate(-0.08);
+  ctx.transform(1, 0, -0.22, 1, 0, 0);
+  ctx.textAlign = 'right';
+  ctx.font = '900 66px "Dela Gothic One", "Hiragino Kaku Gothic ProN", sans-serif';
+  ctx.lineWidth = 14;
+  ctx.strokeStyle = '#0E56D8';
+  ctx.strokeText(state.mode === 'tornado' ? 'マグナムトルネード!' : 'ゴオオオッ!', 8, 8);
+  ctx.strokeStyle = '#0D111A';
+  ctx.lineWidth = 14;
+  ctx.strokeText(state.mode === 'tornado' ? 'マグナムトルネード!' : 'ゴオオオッ!', 0, 0);
+  ctx.fillStyle = state.mode === 'tornado' ? '#FFD12B' : '#FFFFFF';
+  ctx.fillText(state.mode === 'tornado' ? 'マグナムトルネード!' : 'ゴオオオッ!', 0, 0);
+  ctx.restore();
+
+  c.toBlob((blob) => {
+    if (!blob) return;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `magnum-saber-${state.theme}-${state.mode}.png`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast('已导出 1600×900 漫画海报 PNG', 2200);
+  }, 'image/png');
 }
 
 function showToast(msg, ms = 3600) {
@@ -1162,7 +1504,6 @@ function loadModelURL(url, label) {
   loaderEl.classList.remove('is-done');
   loaderFill.style.width = '8%';
   loaderText.textContent = `载入 ${label}...`;
-  loaderFileBtn.hidden = true;
 
   gltfLoader.load(
     url,
@@ -1182,35 +1523,8 @@ function loadModelURL(url, label) {
     },
     (err) => {
       console.error('GLB load failed:', err);
-      loaderText.textContent = '无法自动读取本地模型（若为 file:// 双击打开，请点下方手动选择 GLB 或运行 start.command）';
-      loaderFileBtn.hidden = false;
-      showToast('自动载入失败，可使用「换车」按钮直接选择 GLB 文件', 5000);
-    }
-  );
-}
-
-function loadModelFile(file) {
-  if (!file) return;
-  const url = URL.createObjectURL(file);
-  loaderEl.classList.remove('is-done');
-  loaderFill.style.width = '18%';
-  loaderText.textContent = `解析本地文件 ${file.name}...`;
-  loaderFileBtn.hidden = true;
-
-  gltfLoader.load(
-    url,
-    (gltf) => {
-      mountLoadedGLTF(gltf, `自定义 · ${file.name}`, false);
-      URL.revokeObjectURL(url);
-      showToast(`已载入：${file.name}`, 2400);
-    },
-    undefined,
-    (err) => {
-      console.error(err);
-      URL.revokeObjectURL(url);
-      loaderText.textContent = 'GLB 解析失败，请确认文件格式有效';
-      loaderFileBtn.hidden = false;
-      showToast('文件解析失败，请确认是有效的 .glb / .gltf 模型', 4000);
+      loaderText.textContent = '模型加载失败，请通过本地服务或线上链接访问并刷新重试。';
+      showToast('模型加载失败，请刷新页面重试', 5000);
     }
   );
 }
@@ -1411,16 +1725,23 @@ function applyTheme(themeName) {
     railGlowMat.color.setHex(0x24e4ff);
     gantryMat.color.setHex(0x162442);
     gantryGlowMat.color.setHex(0x2b84ff);
+    arenaGroup.visible = true;
+    pylonMat.color.setHex(0x24e4ff);
+    pulseRing.material.color.setHex(0x24e4ff);
   } else if (themeName === 'studio') {
     railMat.color.setHex(0xb8c3d4);
     railGlowMat.color.setHex(0x0e56d8);
     gantryMat.color.setHex(0xc5cfde);
     gantryGlowMat.color.setHex(0x0e56d8);
+    arenaGroup.visible = false;
+    pulseRing.material.color.setHex(0x0e56d8);
   } else {
     railMat.color.setHex(0x0d111a);
     railGlowMat.color.setHex(0xe6202c);
     gantryMat.color.setHex(0x0d111a);
     gantryGlowMat.color.setHex(0xffd12b);
+    arenaGroup.visible = false;
+    pulseRing.material.color.setHex(0xe6202c);
   }
 
   if (currentModel) {
@@ -1440,10 +1761,22 @@ function applyTheme(themeName) {
 }
 
 function goToCamera(presetName, duration = 0.72) {
+  if (presetName === 'director') {
+    state.camPreset = 'director';
+    state.autoOrbit = false;
+    state.directorOn = true;
+    state.directorTime = 0;
+    state.camTween = null;
+    state.launchActive = false;
+    syncCamButtons('director');
+    return;
+  }
   const p = getAspectScaledPreset(presetName);
   if (!p) return;
   state.camPreset = presetName;
   state.autoOrbit = presetName === 'orbit';
+  state.directorOn = false;
+  state.launchActive = false;
   syncCamButtons(presetName);
 
   if (REDUCED_MOTION) {
@@ -1496,6 +1829,7 @@ function applyMode(modeName) {
     impactFlash.classList.remove('is-firing');
     void impactFlash.offsetWidth;
     if (!REDUCED_MOTION) impactFlash.classList.add('is-firing');
+    triggerCutin('行けっ！マグナムトルネード！');
     goToCamera('tornado', 0.65);
   }
 
@@ -1555,6 +1889,12 @@ document.querySelectorAll('[data-quality-btn]').forEach((btn) => {
 
 document.getElementById('btn-manga').addEventListener('click', () => toggleManga());
 document.getElementById('btn-sound').addEventListener('click', () => toggleSound());
+document.getElementById('btn-poster').addEventListener('click', () => exportPosterPNG());
+
+window.addEventListener('pointermove', (e) => {
+  state.pointerX = (e.clientX / Math.max(window.innerWidth, 1) - 0.5) * 2;
+  state.pointerY = (e.clientY / Math.max(window.innerHeight, 1) - 0.5) * 2;
+}, { passive: true });
 
 const btnSpecs = document.getElementById('btn-specs');
 btnSpecs.addEventListener('click', () => {
@@ -1567,24 +1907,6 @@ document.getElementById('btn-spec-close').addEventListener('click', () => {
   specDrawer.hidden = true;
   btnSpecs.classList.remove('is-active');
   btnSpecs.setAttribute('aria-expanded', 'false');
-});
-
-fileInput.addEventListener('change', (e) => loadModelFile(e.target.files?.[0]));
-loaderFileBtn.addEventListener('click', () => fileInput.click());
-
-// Drag & Drop GLB support
-window.addEventListener('dragover', (e) => {
-  e.preventDefault();
-  dropOverlay.hidden = false;
-});
-window.addEventListener('dragleave', (e) => {
-  if (e.relatedTarget === null) dropOverlay.hidden = true;
-});
-window.addEventListener('drop', (e) => {
-  e.preventDefault();
-  dropOverlay.hidden = true;
-  const f = e.dataTransfer?.files?.[0];
-  if (f) loadModelFile(f);
 });
 
 window.addEventListener('keydown', (e) => {
@@ -1745,14 +2067,79 @@ function animate() {
     posAttr.needsUpdate = true;
   }
 
-  // Dynamic tornado lighting & gentle bloom boost
-  tornadoLight.intensity = state.tornadoCharge * (1.85 + Math.sin(elapsed * 22) * 0.35);
+  // Dynamic tornado lighting, car light kit & wingtip vortices
+  const isNight = state.theme === 'circuit';
+  headPoolMat.opacity = isNight ? 0.58 + speedNorm * 0.25 : 0;
+  headlightMat.opacity = isNight ? 0.78 + speedNorm * 0.22 : 0.28;
+  beamMat.opacity = isNight ? 0.36 + speedNorm * 0.34 : 0;
+  underglowMat.opacity = isNight ? 0.55 + state.tornadoCharge * 0.38 : 0;
+  taillightMat.opacity = isNight ? 0.72 + speedNorm * 0.28 : 0.22;
+  tailStreakMat.opacity = Math.max(0, (speedNorm - 0.12) * 0.85) * (isNight ? 1.0 : 0.45);
+  wingtipMat.uniforms.uTime.value = elapsed;
+  wingtipMat.uniforms.uIntensity.value = Math.max(0, (speedNorm - 0.15) * 0.68 + state.tornadoCharge * 0.35);
+  wingtipRibbons.visible = speedNorm > 0.12;
+
+  // Gentle expanding turntable sonar pulse in showcase mode
+  const pulseT = (elapsed * 0.42) % 1;
+  pulseRing.scale.setScalar(1.8 + pulseT * 2.1);
+  pulseRing.material.opacity = (1 - pulseT) * (1 - speedNorm * 0.9) * (isNight ? 0.30 : 0.16);
+
+  tornadoLight.intensity = state.tornadoCharge * (0.85 + Math.sin(elapsed * 22) * 0.18);
   bloomPass.strength = THEMES[state.theme].bloomStrength + state.tornadoCharge * 0.14;
   haloRing.material.opacity = (1 - speedNorm * 0.8) * (state.theme === 'manga' ? 0.65 : 0.48);
   haloRing.rotation.z = elapsed * 0.14;
 
-  // Camera tween interpolation (cubic ease-out)
-  if (state.camTween) {
+  // Cinema launch sweep (1.65s tail-to-nose hero reveal on first load)
+  if (state.launchActive && !REDUCED_MOTION) {
+    state.launchTime += dt;
+    const u = Math.min(1, state.launchTime / 1.65);
+    const e = 1 - Math.pow(1 - u, 3);
+    const targetHero = getAspectScaledPreset('hero');
+    const a = THREE.MathUtils.lerp(-1.45, Math.atan2(targetHero.pos.x, targetHero.pos.z), e);
+    const r = THREE.MathUtils.lerp(targetHero.pos.length() * 1.18, targetHero.pos.length(), e);
+    const y = THREE.MathUtils.lerp(0.68, targetHero.pos.y, e);
+    camera.position.set(Math.sin(a) * r, y, Math.cos(a) * r);
+    controls.target.copy(targetHero.target);
+    camera.fov = THREE.MathUtils.lerp(44, targetHero.fov, e);
+    camera.updateProjectionMatrix();
+    if (u >= 1) state.launchActive = false;
+  } else if (state.directorOn && !REDUCED_MOTION) {
+    // Seamless 15-second multi-shot Director Cut choreography
+    state.directorTime += dt;
+    const loopT = state.directorTime % 15.0;
+    let pA, pB, localU;
+    if (loopT < 3.6) {
+      localU = loopT / 3.6;
+      pA = { pos: [1.55, 0.56, 4.10], t: [0, 0.34, 0.85], f: 38 };
+      pB = { pos: [3.20, 0.62, 2.35], t: [0, 0.36, 0.65], f: 34 };
+    } else if (loopT < 7.2) {
+      localU = (loopT - 3.6) / 3.6;
+      pA = { pos: [5.40, 0.72, 1.35], t: [0, 0.42, 0.15], f: 30 };
+      pB = { pos: [5.40, 0.88, -1.65], t: [0, 0.44, -0.15], f: 30 };
+    } else if (loopT < 11.2) {
+      localU = (loopT - 7.2) / 4.0;
+      pA = { pos: [3.10, 1.25, -4.15], t: [0, 0.48, -0.35], f: 36 };
+      pB = { pos: [-3.40, 1.55, -3.95], t: [0, 0.48, 0.10], f: 38 };
+    } else {
+      localU = (loopT - 11.2) / 3.8;
+      pA = { pos: [-3.80, 1.65, 3.60], t: [0, 0.44, 0.0], f: 36 };
+      pB = { pos: [4.25, 1.48, 4.35], t: [0, 0.44, 0.0], f: 36 };
+    }
+    const e = localU * localU * (3 - 2 * localU);
+    camera.position.set(
+      THREE.MathUtils.lerp(pA.pos[0], pB.pos[0], e),
+      THREE.MathUtils.lerp(pA.pos[1], pB.pos[1], e),
+      THREE.MathUtils.lerp(pA.pos[2], pB.pos[2], e)
+    );
+    controls.target.set(
+      THREE.MathUtils.lerp(pA.t[0], pB.t[0], e),
+      THREE.MathUtils.lerp(pA.t[1], pB.t[1], e),
+      THREE.MathUtils.lerp(pA.t[2], pB.t[2], e)
+    );
+    camera.fov = THREE.MathUtils.lerp(pA.f, pB.f, e);
+    camera.updateProjectionMatrix();
+  } else if (state.camTween) {
+    // Camera tween interpolation (cubic ease-out)
     const tw = state.camTween;
     tw.elapsed += dt;
     const u = Math.min(1, tw.elapsed / tw.duration);
@@ -1770,8 +2157,14 @@ function animate() {
     camera.position.y = 1.55 + Math.sin(a * 0.5) * 0.22;
   }
 
-  // Subtle camera shake in peak Magnum Tornado (disabled under reduced motion)
+  // Gentle non-drifting cursor parallax on the car/turntable in static showcase mode
   controls.update();
+  if (!state.camTween && !state.autoOrbit && !state.directorOn && !state.launchActive && !REDUCED_MOTION && state.mode === 'showcase') {
+    const targetYaw = state.pointerX * 0.045;
+    carRoot.rotation.y += (targetYaw - carRoot.rotation.y) * Math.min(1, dt * 4.0);
+  } else if (carRoot.rotation.y !== 0) {
+    carRoot.rotation.y *= Math.max(0, 1 - dt * 6.0);
+  }
   if (state.tornadoCharge > 0.25 && !REDUCED_MOTION) {
     const amp = 0.014 * state.tornadoCharge;
     camera.position.x += (Math.random() - 0.5) * amp;
@@ -1832,6 +2225,6 @@ window.__SHOWCASE__ = {
   }),
 };
 
-// Boot!
-loadModelURL(MODEL_PATHS.lite, '优化 49 万面 · 4K 贴图');
+// Boot with full unsimplified 198万面 geometry (zero decimation artifacts on flat white doors)!
+loadModelURL(MODEL_PATHS.full, '原模 198 万面 · 4K 贴图');
 animate();

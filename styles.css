@@ -330,6 +330,67 @@ html[data-mode="tornado"] .comic-callout {
   transform: translateX(-50%) skewX(-12deg) scale(1);
 }
 
+/* Dramatic Studio-Trigger style slash cut-in banner (launch & tornado ignition) */
+.cutin-banner {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 42%;
+  z-index: 25;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-50%) skewY(-3.5deg) scaleY(0.08);
+  background: linear-gradient(90deg, transparent 0%, rgba(14, 86, 216, 0.94) 16%, rgba(14, 86, 216, 0.96) 84%, transparent 100%);
+  border-top: 3px solid var(--gold);
+  border-bottom: 3px solid var(--crimson);
+  padding: 16px 24px;
+  display: grid;
+  place-items: center;
+}
+
+.cutin-banner.is-playing {
+  animation: cutinSlash 1180ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes cutinSlash {
+  0%   { opacity: 0; transform: translateY(-50%) skewY(-3.5deg) scaleY(0.08) translateX(-18%); }
+  18%  { opacity: 1; transform: translateY(-50%) skewY(-3.5deg) scaleY(1) translateX(0); }
+  74%  { opacity: 1; transform: translateY(-50%) skewY(-3.5deg) scaleY(1) translateX(0); }
+  100% { opacity: 0; transform: translateY(-50%) skewY(-3.5deg) scaleY(0.08) translateX(18%); }
+}
+
+.cutin-inner {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  transform: skewX(-12deg);
+}
+
+.cutin-num {
+  font-family: var(--font-display);
+  font-size: clamp(1.3rem, 2.8vw, 2.1rem);
+  background: var(--gold);
+  color: #0D111A;
+  border: 2.5px solid #0D111A;
+  padding: 2px 12px;
+  box-shadow: 4px 4px 0 var(--crimson);
+}
+
+.cutin-text {
+  font-family: var(--font-display);
+  font-size: clamp(1.25rem, 3.2vw, 2.4rem);
+  color: #FFFFFF;
+  letter-spacing: 0.04em;
+  text-shadow: 3px 3px 0 #0D111A;
+  white-space: nowrap;
+}
+
+.seg-btn.seg-director.is-active {
+  background: linear-gradient(110deg, #0E56D8 0%, #24E4FF 100%);
+  color: #0D111A;
+  font-weight: 900;
+}
+
 /* ---------- Top Navigation Bar ---------- */
 
 .topbar {
@@ -506,10 +567,7 @@ html[data-theme="manga"] .util-btn.is-active {
   color: #FFD12B;
 }
 
-.util-file {
-  display: inline-flex;
-  align-items: center;
-}
+/* ---------- Loader & Toast ---------- */
 
 /* ---------- Minimal Speed Readout (Left Edge) ---------- */
 
@@ -686,31 +744,7 @@ html[data-theme="manga"] .spec-drawer {
   max-width: calc(100vw - 24px);
 }
 
-/* ---------- Drop Overlay & Loader ---------- */
-
-.drop-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  background: rgba(7, 16, 34, 0.78);
-  display: grid;
-  place-items: center;
-  padding: 24px;
-}
-
-.drop-overlay[hidden] {
-  display: none;
-}
-
-.drop-box {
-  border: 3px dashed var(--gold);
-  background: rgba(14, 86, 216, 0.25);
-  color: #FFFFFF;
-  font-family: var(--font-display);
-  font-size: var(--text-heading);
-  padding: 40px 56px;
-  transform: skewX(-6deg);
-}
+/* ---------- Loader ---------- */
 
 .loader {
   position: fixed;
@@ -770,19 +804,6 @@ html[data-theme="manga"] .spec-drawer {
   font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
   color: rgba(246, 248, 252, 0.72);
-}
-
-.loader-fallback-btn {
-  margin-top: 18px;
-  appearance: none;
-  border: 2px solid var(--gold);
-  background: transparent;
-  color: var(--gold);
-  font-family: var(--font-body);
-  font-size: var(--text-body);
-  font-weight: 700;
-  padding: 10px 20px;
-  cursor: pointer;
 }
 
 .toast {

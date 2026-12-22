@@ -60,6 +60,13 @@
     <div class="comic-callout" id="tornado-callout">
       <span>行けっ！マグナムトルネード！</span>
     </div>
+
+    <div class="cutin-banner" id="cutin-banner" aria-hidden="true">
+      <div class="cutin-inner">
+        <span class="cutin-num">#01</span>
+        <span class="cutin-text" id="cutin-text">冲锋战神 · LET'S &amp; GO!</span>
+      </div>
+    </div>
   </div>
 
   <!-- Minimal top bar bleeding over y=0 -->
@@ -81,11 +88,8 @@
 
       <button type="button" class="util-btn is-active" id="btn-manga" aria-pressed="true" title="开关漫画拟声词与集中线 (M)">漫画</button>
       <button type="button" class="util-btn" id="btn-sound" aria-pressed="false" title="开关合成马达音效">音效</button>
+      <button type="button" class="util-btn" id="btn-poster" title="导出日本漫画封面海报 PNG">海报</button>
       <button type="button" class="util-btn" id="btn-specs" aria-expanded="false" aria-controls="spec-drawer" title="展开图鉴与模型信息">图鉴</button>
-      <label class="util-btn util-file" title="载入本地 GLB 模型">
-        换车
-        <input type="file" id="glb-file-input" accept=".glb,.gltf" hidden />
-      </label>
     </nav>
   </header>
 
@@ -108,15 +112,15 @@
       <div><dt>涂装识别</dt><dd>珍珠白 / 钴蓝赤红箭翼 / 荧光绿轮毂</dd></div>
       <div><dt>实模细节</dt><dd>前盖「豪」字 / TRF / 碳纤扩散器</dd></div>
       <div><dt>标志必杀</dt><dd>冲锋龙卷风 Magnum Tornado</dd></div>
-      <div><dt>当前精度</dt><dd id="spec-quality">优化 49 万面 · 4K 贴图</dd></div>
+      <div><dt>当前精度</dt><dd id="spec-quality">原模 198 万面 · 4K 贴图</dd></div>
       <div><dt>几何规模</dt><dd id="spec-geom">加载中</dd></div>
       <div><dt>帧率</dt><dd id="spec-fps">-- fps</dd></div>
     </dl>
     <div class="spec-quality-row">
       <span class="spec-quality-label">模型精度</span>
       <div class="seg-group seg-compact" role="radiogroup" aria-label="模型精度">
-        <button type="button" class="seg-btn is-active" data-quality-btn="lite" role="radio" aria-checked="true">流畅 11MB</button>
-        <button type="button" class="seg-btn" data-quality-btn="full" role="radio" aria-checked="false">原模 19MB</button>
+        <button type="button" class="seg-btn is-active" data-quality-btn="full" role="radio" aria-checked="true">原模 19MB</button>
+        <button type="button" class="seg-btn" data-quality-btn="lite" role="radio" aria-checked="false">减面 11MB</button>
       </div>
     </div>
     <p class="spec-hint">拖拽旋转 · 滚轮缩放 · 空格引爆冲锋龙卷风 · 1–5 切换机位 · R 复位</p>
@@ -137,13 +141,9 @@
       <button type="button" class="seg-btn" data-cam-btn="wing" role="radio" aria-checked="false">尾翼</button>
       <button type="button" class="seg-btn" data-cam-btn="top" role="radio" aria-checked="false">俯视</button>
       <button type="button" class="seg-btn" data-cam-btn="orbit" role="radio" aria-checked="false">环绕</button>
+      <button type="button" class="seg-btn seg-director" data-cam-btn="director" role="radio" aria-checked="false">运镜</button>
     </div>
   </footer>
-
-  <!-- Drag & drop hint overlay -->
-  <div class="drop-overlay" id="drop-overlay" hidden>
-    <div class="drop-box">松开即可载入本地 GLB 赛车模型</div>
-  </div>
 
   <!-- Anime-styled loading curtain -->
   <div class="loader" id="loader" role="status" aria-live="polite">
@@ -152,7 +152,6 @@
       <div class="loader-sub">冲锋战神正在整备进场</div>
       <div class="loader-bar"><div class="loader-fill" id="loader-fill"></div></div>
       <div class="loader-meta" id="loader-text">初始化渲染引擎...</div>
-      <button type="button" class="loader-fallback-btn" id="loader-file-btn" hidden>手动选择 GLB 模型文件</button>
     </div>
   </div>
 
