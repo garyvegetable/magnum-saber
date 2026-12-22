@@ -595,6 +595,14 @@ html[data-theme="manga"] .util-btn {
   color: #FFFFFF;
 }
 
+.util-race-link {
+  text-decoration: none;
+  background: linear-gradient(110deg, #E6202C 0%, #FF6B00 60%, #FFD12B 100%);
+  border-color: #0D111A;
+  color: #0D111A;
+  font-weight: 900;
+}
+
 html[data-theme="manga"] .util-btn.is-active {
   background: #0D111A;
   border-color: #0D111A;
