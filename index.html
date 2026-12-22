@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="circuit" data-mode="showcase" data-manga="on">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>MAGNUM SABER 冲锋战神 · 四驱兄弟 3D 展台</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='4' y='4' width='56' height='56' rx='8' fill='%23FFD12B' stroke='%230D111A' stroke-width='5'/%3E%3Ctext x='32' y='45' font-family='sans-serif' font-weight='900' font-size='36' text-anchor='middle' fill='%230D111A'%3E1%3C/text%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Noto+Sans+SC:wght@500;700;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./vendor/three.module.js",
+      "three/addons/": "./vendor/addons/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <!-- Full-bleed 3D WebGL stage -->
+  <div id="stage" aria-label="冲锋战神 3D 赛车展示画布">
+    <canvas id="gl-canvas"></canvas>
+    <canvas id="speedline-canvas" aria-hidden="true"></canvas>
+    <div id="impact-flash" aria-hidden="true"></div>
+    <div class="halftone-frame" aria-hidden="true"></div>
+    <div class="manga-corners" aria-hidden="true">
+      <span class="mc mc-tl"></span>
+      <span class="mc mc-tr"></span>
+      <span class="mc mc-bl"></span>
+      <span class="mc mc-br"></span>
+    </div>
+  </div>
+
+  <!-- Authentic Shonen Manga SVG Sound Effects (kept to edges so car silhouette stays pure) -->
+  <div class="manga-layer" aria-hidden="true">
+    <svg class="sfx sfx-top-right" viewBox="0 0 360 150" role="presentation">
+      <defs>
+        <pattern id="dotsBlue" width="7" height="7" patternUnits="userSpaceOnUse">
+          <circle cx="3" cy="3" r="1.7" fill="#0E56D8" opacity="0.55" />
+        </pattern>
+      </defs>
+      <g transform="translate(18, 22) rotate(-7) skewX(-13)">
+        <text x="8" y="88" class="sfx-shadow">ゴオオオッ!</text>
+        <text x="0" y="80" class="sfx-stroke">ゴオオオッ!</text>
+        <text x="0" y="80" class="sfx-fill">ゴオオオッ!</text>
+        <text x="0" y="80" class="sfx-dots" fill="url(#dotsBlue)">ゴオオオッ!</text>
+      </g>
+    </svg>
+
+    <svg class="sfx sfx-bottom-left" viewBox="0 0 340 130" role="presentation">
+      <g transform="translate(14, 18) rotate(-5) skewX(-14)">
+        <text x="7" y="78" class="sfx-shadow-red">ズバァァン!</text>
+        <text x="0" y="72" class="sfx-stroke-dark">ズバァァン!</text>
+        <text x="0" y="72" class="sfx-fill-red">ズバァァン!</text>
+      </g>
+    </svg>
+
+    <div class="comic-callout" id="tornado-callout">
+      <span>行けっ！マグナムトルネード！</span>
+    </div>
+  </div>
+
+  <!-- Minimal top bar bleeding over y=0 -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-num" aria-hidden="true">1</div>
+      <div class="brand-text">
+        <h1 class="brand-title">冲锋战神</h1>
+        <span class="brand-sub">MAGNUM SABER</span>
+      </div>
+    </div>
+
+    <nav class="topbar-actions" aria-label="舞台设置">
+      <div class="seg-group" role="radiogroup" aria-label="光影场景">
+        <button type="button" class="seg-btn is-active" data-theme-btn="circuit" role="radio" aria-checked="true">夜赛</button>
+        <button type="button" class="seg-btn" data-theme-btn="studio" role="radio" aria-checked="false">工坊</button>
+        <button type="button" class="seg-btn" data-theme-btn="manga" role="radio" aria-checked="false">原画</button>
+      </div>
+
+      <button type="button" class="util-btn is-active" id="btn-manga" aria-pressed="true" title="开关漫画拟声词与集中线 (M)">漫画</button>
+      <button type="button" class="util-btn" id="btn-sound" aria-pressed="false" title="开关合成马达音效">音效</button>
+      <button type="button" class="util-btn" id="btn-specs" aria-expanded="false" aria-controls="spec-drawer" title="展开图鉴与模型信息">图鉴</button>
+      <label class="util-btn util-file" title="载入本地 GLB 模型">
+        换车
+        <input type="file" id="glb-file-input" accept=".glb,.gltf" hidden />
+      </label>
+    </nav>
+  </header>
+
+  <!-- Subtle speedometer telemetry strip (only updates meaningfully in cruise/tornado) -->
+  <div class="speed-hud" aria-live="polite">
+    <span class="speed-value" id="speed-num">0</span>
+    <span class="speed-unit">km/h</span>
+    <span class="speed-state" id="speed-label">静止展台</span>
+  </div>
+
+  <!-- Collapsible spec sheet (kept tucked until clicked) -->
+  <aside class="spec-drawer" id="spec-drawer" hidden aria-label="赛车图鉴与模型参数">
+    <div class="spec-head">
+      <h2>机体档案 · No.1</h2>
+      <button type="button" class="spec-close" id="btn-spec-close" aria-label="关闭图鉴">✕</button>
+    </div>
+    <p class="spec-desc">以《爆走兄弟 Let's &amp; Go!!》星马豪冲锋战神为灵感的 GT 原型涂装赛车：前盖金色「豪」字、侧身 TRF 与 #1 标识、双星田宫徽章及标志性荧光绿多辐轮毂。</p>
+    <dl class="spec-list">
+      <div><dt>车型代号</dt><dd>Magnum Saber GT · #01</dd></div>
+      <div><dt>涂装识别</dt><dd>珍珠白 / 钴蓝赤红箭翼 / 荧光绿轮毂</dd></div>
+      <div><dt>实模细节</dt><dd>前盖「豪」字 / TRF / 碳纤扩散器</dd></div>
+      <div><dt>标志必杀</dt><dd>冲锋龙卷风 Magnum Tornado</dd></div>
+      <div><dt>当前精度</dt><dd id="spec-quality">优化 49 万面 · 4K 贴图</dd></div>
+      <div><dt>几何规模</dt><dd id="spec-geom">加载中</dd></div>
+      <div><dt>帧率</dt><dd id="spec-fps">-- fps</dd></div>
+    </dl>
+    <div class="spec-quality-row">
+      <span class="spec-quality-label">模型精度</span>
+      <div class="seg-group seg-compact" role="radiogroup" aria-label="模型精度">
+        <button type="button" class="seg-btn is-active" data-quality-btn="lite" role="radio" aria-checked="true">流畅 11MB</button>
+        <button type="button" class="seg-btn" data-quality-btn="full" role="radio" aria-checked="false">原模 19MB</button>
+      </div>
+    </div>
+    <p class="spec-hint">拖拽旋转 · 滚轮缩放 · 空格引爆冲锋龙卷风 · 1–5 切换机位 · R 复位</p>
+  </aside>
+
+  <!-- Compact bottom dock: driving mode + camera presets -->
+  <footer class="dock">
+    <div class="seg-group dock-modes" role="radiogroup" aria-label="动态模式">
+      <button type="button" class="seg-btn is-active" data-mode-btn="showcase" role="radio" aria-checked="true">展台</button>
+      <button type="button" class="seg-btn" data-mode-btn="cruise" role="radio" aria-checked="false">高速巡航</button>
+      <button type="button" class="seg-btn seg-tornado" data-mode-btn="tornado" role="radio" aria-checked="false">冲锋龙卷风</button>
+    </div>
+
+    <div class="seg-group dock-cams" role="radiogroup" aria-label="镜头机位">
+      <button type="button" class="seg-btn is-active" data-cam-btn="hero" role="radio" aria-checked="true">全景</button>
+      <button type="button" class="seg-btn" data-cam-btn="ground" role="radio" aria-checked="false">贴地</button>
+      <button type="button" class="seg-btn" data-cam-btn="profile" role="radio" aria-checked="false">侧影</button>
+      <button type="button" class="seg-btn" data-cam-btn="wing" role="radio" aria-checked="false">尾翼</button>
+      <button type="button" class="seg-btn" data-cam-btn="top" role="radio" aria-checked="false">俯视</button>
+      <button type="button" class="seg-btn" data-cam-btn="orbit" role="radio" aria-checked="false">环绕</button>
+    </div>
+  </footer>
+
+  <!-- Drag & drop hint overlay -->
+  <div class="drop-overlay" id="drop-overlay" hidden>
+    <div class="drop-box">松开即可载入本地 GLB 赛车模型</div>
+  </div>
+
+  <!-- Anime-styled loading curtain -->
+  <div class="loader" id="loader" role="status" aria-live="polite">
+    <div class="loader-inner">
+      <div class="loader-title">MAGNUM SABER</div>
+      <div class="loader-sub">冲锋战神正在整备进场</div>
+      <div class="loader-bar"><div class="loader-fill" id="loader-fill"></div></div>
+      <div class="loader-meta" id="loader-text">初始化渲染引擎...</div>
+      <button type="button" class="loader-fallback-btn" id="loader-file-btn" hidden>手动选择 GLB 模型文件</button>
+    </div>
+  </div>
+
+  <!-- Error toast -->
+  <div class="toast" id="toast" hidden role="alert"></div>
+
+  <!-- Classic non-module guard: runs even when opened directly via file:// -->
+  <script>
+    (function () {
+      var loaderText = document.getElementById('loader-text');
+      var loaderFill = document.getElementById('loader-fill');
+      if (window.location.protocol === 'file:') {
+        if (loaderFill) loaderFill.style.width = '100%';
+        if (loaderText) {
+          loaderText.innerHTML = '检测到直接双击打开（file://），浏览器拦截了本地 3D 模块。<br/>请双击同目录 <strong>start.command</strong>，或访问 <strong>http://127.0.0.1:4173/index.html</strong>';
+        }
+        return;
+      }
+      function reportFatal(msg) {
+        if (loaderText && !document.getElementById('loader').classList.contains('is-done')) {
+          loaderText.textContent = '渲染初始化失败：' + msg;
+        }
+      }
+      window.addEventListener('error', function (e) {
+        reportFatal((e && e.message) || '脚本加载异常');
+      });
+      window.addEventListener('unhandledrejection', function (e) {
+        var r = e && e.reason;
+        reportFatal((r && r.message) || String(r || '未知 Promise 异常'));
+      });
+      setTimeout(function () {
+        if (!window.__SHOWCASE__ && loaderText && !document.getElementById('loader').classList.contains('is-done')) {
+          loaderText.textContent = '等待 3D 模块响应超时，请确认浏览器已开启 WebGL 并按 F12 查看控制台。';
+        }
+      }, 10000);
+    })();
+  </script>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
