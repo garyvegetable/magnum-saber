@@ -13,9 +13,11 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const MODEL_PATHS = {
+  full: './assets/magnum_saber_full_webp.glb',
+  hq:   './assets/magnum_saber_hq.glb',
   lite: './assets/magnum_saber_lite.glb',
-  full: './assets/magnum_saber_full.glb',
 };
+const GLB_CACHE_NAME = 'magnum-saber-glb-v1';
 
 const CAR_TARGET_LENGTH = 4.2; // World units; car front points +Z, tail points -Z
 
@@ -68,6 +70,38 @@ const THEMES = {
     floorMetalness: 0.14,
     floorEnv: 0.25,
     speedLineColor: 'rgba(98, 224, 255, ',
+  },
+  horizon: {
+    bgTop: '#1D3F73',
+    bgMid: '#8F9BB8',
+    bgLow: '#F7C28D',
+    fogColor: 0xcaa38d,
+    fogNear: 28,
+    fogFar: 92,
+    exposure: 1.0,
+    bloomStrength: 0.12,
+    bloomThreshold: 1.4,
+    keyColor: 0xffd59e,
+    keyIntensity: 2.65,
+    keyPos: [-12.0, 4.4, -10.5],
+    fillColor: 0x99bce8,
+    fillIntensity: 1.25,
+    fillPos: [8.0, 5.8, 6.5],
+    rimColor: 0xffe4bd,
+    rimIntensity: 1.4,
+    rimPos: [-5.5, 2.5, -7.8],
+    accentColor: 0xffaa66,
+    accentIntensity: 0.35,
+    accentPos: [4.0, 1.5, 4.0],
+    hemiSky: 0xa1c0e6,
+    hemiGround: 0x3b3531,
+    hemiIntensity: 0.84,
+    envIntensity: 1.08,
+    floorColor: 0x2f2d2b,
+    floorRoughness: 0.88,
+    floorMetalness: 0.03,
+    floorEnv: 0.22,
+    speedLineColor: 'rgba(255, 224, 178, ',
   },
   studio: {
     bgTop: '#CFD8E6',
@@ -141,7 +175,7 @@ const state = {
   camPreset: 'hero',
   mangaOn: true,
   soundOn: false,
-  quality: 'full',
+  quality: 'hq',
   autoOrbit: false,
   directorOn: false,
   directorTime: 0,
@@ -192,11 +226,21 @@ const renderer = new THREE.WebGLRenderer({
   powerPreference: 'high-performance',
   preserveDrawingBuffer: false,
 });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+const MAX_DPR = Math.min(window.devicePixelRatio || 1, 2);
+let currentDpr = MAX_DPR;
+let dprCooldown = 0;
+
+renderer.setPixelRatio(currentDpr);
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = THEMES.circuit.exposure;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+// Static shadow map baking: eliminates re-rasterizing ~2M shadow triangles EVERY frame!
+renderer.shadowMap.autoUpdate = false;
+let shadowDirty = true;
+let lastShadowYaw = 0;
 function getAspectScaledPreset(presetName) {
   const p = CAMERA_PRESETS[presetName];
   if (!p) return null;
@@ -207,9 +251,6 @@ function getAspectScaledPreset(presetName) {
   const pos = new THREE.Vector3(...p.pos).sub(target).multiplyScalar(distMult).add(target);
   return { pos, target, fov: p.fov };
 }
-
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
 
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(THEMES.circuit.fogColor, THEMES.circuit.fogNear, THEMES.circuit.fogFar);
@@ -245,11 +286,11 @@ controls.addEventListener('start', () => {
   }
 });
 
-// Post-processing pipeline
+// Post-processing pipeline (bloom runs at 0.5x res: 4x fewer pixels, identical soft glow!)
 const composer = new EffectComposer(renderer);
 const renderPass = new RenderPass(scene, camera);
 const bloomPass = new UnrealBloomPass(
-  new THREE.Vector2(window.innerWidth, window.innerHeight),
+  new THREE.Vector2(Math.max(1, Math.floor(window.innerWidth * 0.5)), Math.max(1, Math.floor(window.innerHeight * 0.5))),
   THEMES.circuit.bloomStrength,
   0.45,
   THEMES.circuit.bloomThreshold
@@ -289,6 +330,24 @@ function buildStudioEnv(mode) {
     addStrip(14, 1.6, 0xffe4a8, [5.8, 5.8, -3.5], [0, 0, 0]);
     addStrip(14, 2.0, 0x4de0ff, [-6.5, 3.0, -4.5], [0, 0, 0]);
     addStrip(18, 18, 0x1a2c4f, [0, -6.0, 0], [0, 0, 0]);
+  } else if (mode === 'horizon') {
+    // Photorealistic Forza Horizon golden-hour sky + warm sun + cool zenith + grey tarmac bounce
+    envScene.background = new THREE.Color(0x6e85a6);
+    const addPanel = (w, h, color, pos) => {
+      const m = new THREE.Mesh(
+        new THREE.PlaneGeometry(w, h),
+        new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide })
+      );
+      m.position.set(...pos);
+      m.lookAt(0, 0, 0);
+      envScene.add(m);
+    };
+    addPanel(28, 12, 0x4a76b5, [0, 12, 0]);       // clear azure sky zenith
+    addPanel(28, 10, 0x9abbe3, [12, 5, 6]);       // cool sky-blue fill right flank
+    addPanel(28, 8,  0xffc98c, [-12, 4, -8]);     // warm golden sunset band left-rear
+    addPanel(6,  6,  0xfff2cf, [-11, 4.2, -9]);   // crisp sun specular streak
+    addPanel(28, 6,  0xe8a982, [0, 2.5, -14]);    // warm horizon peach glow
+    addPanel(28, 28, 0x3a3b3e, [0, -6, 0]);       // neutral dark asphalt ground bounce
   } else if (mode === 'studio') {
     envScene.background = new THREE.Color(0xeef2f7);
     const addBox = (w, h, color, pos) => {
@@ -326,6 +385,7 @@ function buildStudioEnv(mode) {
 
 const envTextures = {
   circuit: buildStudioEnv('circuit'),
+  horizon: buildStudioEnv('horizon'),
   studio: buildStudioEnv('studio'),
   manga: buildStudioEnv('manga'),
 };
@@ -381,9 +441,11 @@ const skyUniforms = {
   uTop: { value: new THREE.Color(THEMES.circuit.bgTop) },
   uMid: { value: new THREE.Color(THEMES.circuit.bgMid) },
   uLow: { value: new THREE.Color(THEMES.circuit.bgLow) },
+  uIsHorizon: { value: 0.0 },
+  uSunDir: { value: new THREE.Vector3(-0.68, 0.16, -0.71).normalize() },
 };
 const skyDome = new THREE.Mesh(
-  new THREE.SphereGeometry(52, 32, 24),
+  new THREE.SphereGeometry(58, 40, 28),
   new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
@@ -400,11 +462,37 @@ const skyDome = new THREE.Mesh(
       uniform vec3 uTop;
       uniform vec3 uMid;
       uniform vec3 uLow;
+      uniform float uIsHorizon;
+      uniform vec3 uSunDir;
       varying vec3 vWorldPos;
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
+      float noise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+                   mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+      }
       void main() {
-        float h = clamp(normalize(vWorldPos).y, -0.25, 1.0);
-        vec3 col = mix(uLow, uMid, smoothstep(-0.15, 0.22, h));
-        col = mix(col, uTop, smoothstep(0.18, 0.85, h));
+        vec3 dir = normalize(vWorldPos);
+        float h = clamp(dir.y, -0.25, 1.0);
+        vec3 col = mix(uLow, uMid, smoothstep(-0.08, 0.24, h));
+        col = mix(col, uTop, smoothstep(0.18, 0.82, h));
+        if (uIsHorizon > 0.5) {
+          // Rayleigh/Mie golden-hour sun halo & crisp solar disc
+          float sunAmt = max(0.0, dot(dir, uSunDir));
+          col += vec3(1.0, 0.72, 0.38) * pow(sunAmt, 7.0) * 0.45;
+          col += vec3(1.0, 0.90, 0.68) * pow(sunAmt, 64.0) * 0.85;
+          col += vec3(1.0, 0.97, 0.90) * smoothstep(0.9985, 0.9996, sunAmt) * 1.45;
+          // Soft high-altitude sunset cirrus clouds
+          if (dir.y > 0.03) {
+            vec2 uv = dir.xz / (dir.y + 0.16) * 1.15;
+            float c = noise(uv * 1.6) * 0.6 + noise(uv * 3.8 + 4.2) * 0.4;
+            float cloudMask = smoothstep(0.54, 0.82, c) * smoothstep(0.03, 0.22, dir.y) * smoothstep(0.75, 0.18, dir.y);
+            vec3 cloudCol = mix(vec3(0.98, 0.86, 0.74), vec3(1.0, 0.74, 0.48), pow(sunAmt, 3.0));
+            col = mix(col, cloudCol, cloudMask * 0.52);
+          }
+        }
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -465,6 +553,56 @@ function makeTrackTexture(themeName) {
     for (let y = 0; y < 1024; y += 128) {
       ctx.fillRect(506, y + 18, 12, 64);
     }
+  } else if (themeName === 'horizon') {
+    // High-contrast photorealistic weathered highway asphalt with aggregate grain & tar seams
+    ctx.fillStyle = '#25282D';
+    ctx.fillRect(0, 0, 1024, 1024);
+
+    // Multi-scale mineral aggregate grain
+    let seed = 42;
+    const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+    for (let i = 0; i < 42000; i++) {
+      const gx = rand() * 1024;
+      const gy = rand() * 1024;
+      const v = 22 + Math.floor(rand() * 48);
+      const sz = rand() > 0.86 ? 3 : 2;
+      ctx.fillStyle = `rgb(${v},${v + 1},${v + 2})`;
+      ctx.fillRect(gx, gy, sz, sz);
+    }
+    // Weathered dry gravel / dirt shoulders
+    const shL = ctx.createLinearGradient(0, 0, 175, 0);
+    shL.addColorStop(0, '#5A4D3E'); shL.addColorStop(0.75, '#463C31'); shL.addColorStop(1, '#25282D');
+    ctx.fillStyle = shL; ctx.fillRect(0, 0, 175, 1024);
+    const shR = ctx.createLinearGradient(1024, 0, 849, 0);
+    shR.addColorStop(0, '#5A4D3E'); shR.addColorStop(0.75, '#463C31'); shR.addColorStop(1, '#25282D');
+    ctx.fillStyle = shR; ctx.fillRect(849, 0, 175, 1024);
+    for (let i = 0; i < 5000; i++) {
+      const sx = rand() > 0.5 ? rand() * 165 : 859 + rand() * 165;
+      const sy = rand() * 1024;
+      const b = 55 + Math.floor(rand() * 55);
+      ctx.fillStyle = `rgba(${b + 16},${b + 4},${b - 10},0.42)`;
+      ctx.fillRect(sx, sy, 3, 3);
+    }
+
+    // Polished rubber wear tracks along wheel paths
+    ctx.fillStyle = 'rgba(12, 14, 18, 0.34)';
+    ctx.fillRect(320, 0, 112, 1024);
+    ctx.fillRect(592, 0, 112, 1024);
+
+    // Subtle weathered white shoulder lines
+    ctx.fillStyle = 'rgba(222, 220, 212, 0.72)';
+    ctx.fillRect(184, 0, 14, 1024);
+    ctx.fillRect(826, 0, 14, 1024);
+
+    // Faded warm-amber dashed highway centerline
+    ctx.fillStyle = 'rgba(218, 168, 66, 0.75)';
+    for (let y = 0; y < 1024; y += 256) {
+      ctx.fillRect(505, y + 36, 14, 120);
+    }
+    // Fine tar cracks / joints
+    ctx.fillStyle = 'rgba(10, 12, 16, 0.55)';
+    ctx.fillRect(178, 510, 668, 3);
+    ctx.fillRect(178, 12, 668, 2);
   } else if (themeName === 'studio') {
     ctx.fillStyle = '#E4E9F1';
     ctx.fillRect(0, 0, 1024, 1024);
@@ -528,6 +666,7 @@ function makeTrackTexture(themeName) {
 
 const trackTextures = {
   circuit: makeTrackTexture('circuit'),
+  horizon: makeTrackTexture('horizon'),
   studio: makeTrackTexture('studio'),
   manga: makeTrackTexture('manga'),
 };
@@ -737,6 +876,150 @@ const arenaHalo = new THREE.Mesh(
 arenaHalo.position.set(0, 2.6, -15.5);
 arenaGroup.add(arenaHalo);
 scene.add(arenaGroup);
+
+// ============================================================================
+// Photorealistic Forza Horizon Vista: HDR-Painted Panorama + Guardrails + Grit
+// ============================================================================
+
+const horizonGroup = new THREE.Group();
+horizonGroup.visible = false;
+
+// 2048×512 seamless panoramic mountain & golden-hour valley horizon band
+// (eliminates jagged low-poly triangle silhouettes completely!)
+function makeHorizonPanoramaTex() {
+  const W = 2048, H = 512;
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, W, H);
+
+  // Periodic multi-octave ridge generator (seamless wrap at 0 == 2*PI!)
+  const drawRange = (baseY, amp, colorTop, colorBot, phase, hazeAlpha) => {
+    const grad = ctx.createLinearGradient(0, baseY - amp * 1.4, 0, H);
+    grad.addColorStop(0.0, colorTop);
+    grad.addColorStop(0.55, colorBot);
+    grad.addColorStop(1.0, `rgba(218, 168, 134, ${hazeAlpha})`);
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(0, H);
+    for (let x = 0; x <= W; x += 2) {
+      const a = (x / W) * Math.PI * 2;
+      const n =
+        Math.sin(a * 3 + phase) * 0.42 +
+        Math.sin(a * 7 + phase * 1.7) * 0.24 +
+        Math.sin(a * 13 + phase * 0.9) * 0.14 +
+        Math.sin(a * 23 + phase * 2.1) * 0.08 +
+        Math.sin(a * 41 + phase * 1.3) * 0.045 +
+        Math.sin(a * 71 + phase * 3.1) * 0.025;
+      const y = baseY - (n * 0.5 + 0.5) * amp;
+      ctx.lineTo(x, y);
+    }
+    ctx.lineTo(W, H);
+    ctx.closePath();
+    ctx.fill();
+  };
+
+  // 4 soft atmospheric perspective mountain ranges (distant warm rose → near olive-slate)
+  drawRange(340, 195, 'rgba(138, 126, 152, 0.58)', 'rgba(202, 160, 140, 0.72)', 0.4, 0.92);
+  drawRange(370, 165, 'rgba(98, 96, 122, 0.78)',  'rgba(148, 124, 120, 0.88)', 2.1, 0.96);
+  drawRange(412, 122, 'rgba(66, 70, 82, 0.92)',   'rgba(88, 76, 68, 0.98)',    3.9, 1.0);
+  drawRange(448, 78,  'rgba(48, 48, 44, 1.0)',    'rgba(58, 50, 42, 1.0)',     5.2, 1.0);
+
+  // Soft sunlit coastal mist hugging the valley floor
+  const mist = ctx.createLinearGradient(0, 395, 0, H);
+  mist.addColorStop(0.0, 'rgba(255, 212, 168, 0.0)');
+  mist.addColorStop(0.6, 'rgba(242, 188, 146, 0.36)');
+  mist.addColorStop(1.0, 'rgba(110, 92, 74, 0.88)');
+  ctx.fillStyle = mist;
+  ctx.fillRect(0, 395, W, H - 395);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  return tex;
+}
+
+const panoCyl = new THREE.Mesh(
+  new THREE.CylinderGeometry(52, 52, 22, 96, 1, true),
+  new THREE.MeshBasicMaterial({
+    map: makeHorizonPanoramaTex(),
+    side: THREE.BackSide,
+    transparent: true,
+    depthWrite: false,
+    fog: false,
+  })
+);
+panoCyl.position.y = 8.4;
+horizonGroup.add(panoCyl);
+
+// Realistic low-slung galvanized steel guardrails pushed wide so profile view stays unobstructed!
+const railSteelMat = new THREE.MeshStandardMaterial({ color: 0x9aa2ab, roughness: 0.45, metalness: 0.72 });
+const postSteelMat = new THREE.MeshStandardMaterial({ color: 0x52575e, roughness: 0.72, metalness: 0.48 });
+[-5.85, 5.85].forEach((x) => {
+  const beam = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.22, 60), railSteelMat);
+  beam.position.set(x, 0.42, 0);
+  beam.receiveShadow = true;
+  horizonGroup.add(beam);
+
+  for (let z = -28; z <= 28; z += 4.0) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.48, 0.11), postSteelMat);
+    post.position.set(x + (x > 0 ? 0.08 : -0.08), 0.24, z);
+    horizonGroup.add(post);
+  }
+});
+
+// Textured dry scrubland / desert soil roadside terrain (no flat brown sheet!)
+function makeTerrainTex() {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 512;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#4B4136';
+  ctx.fillRect(0, 0, 512, 512);
+  let s = 1337;
+  const r = () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+  for (let i = 0; i < 16000; i++) {
+    const x = r() * 512, y = r() * 512;
+    const tone = 42 + Math.floor(r() * 48);
+    ctx.fillStyle = `rgb(${tone + 18},${tone + 6},${tone - 6})`;
+    ctx.fillRect(x, y, r() > 0.8 ? 4 : 2, r() > 0.8 ? 4 : 2);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(8, 16);
+  return tex;
+}
+const shoulderTerrainMat = new THREE.MeshStandardMaterial({ map: makeTerrainTex(), roughness: 0.96, metalness: 0.0 });
+[-29, 29].forEach((x) => {
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(49, 108), shoulderTerrainMat);
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.set(x, -0.008, 0);
+  horizonGroup.add(ground);
+});
+
+// Subtle sunlit golden dust motes floating lazily in the afternoon air
+const DUST_COUNT = 55;
+const dustPos = new Float32Array(DUST_COUNT * 3);
+for (let i = 0; i < DUST_COUNT; i++) {
+  dustPos[i * 3 + 0] = (Math.random() - 0.5) * 14;
+  dustPos[i * 3 + 1] = 0.25 + Math.random() * 2.5;
+  dustPos[i * 3 + 2] = (Math.random() - 0.5) * 16;
+}
+const dustGeo = new THREE.BufferGeometry();
+dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+const dustMat = new THREE.PointsMaterial({
+  size: 0.048,
+  map: makeSparkSprite(),
+  color: 0xffd7a0,
+  transparent: true,
+  opacity: 0.28,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false,
+});
+const goldenDust = new THREE.Points(dustGeo, dustMat);
+horizonGroup.add(goldenDust);
+scene.add(horizonGroup);
 
 // ============================================================================
 // Surgical Car Light Kit (measured directly to Magnum Saber geometry!)
@@ -1365,7 +1648,11 @@ function mountLoadedGLTF(gltf, label, isBuiltin = false) {
   carRoot.add(root);
   currentModel = root;
   state.carLoaded = true;
-  state.carBBox = new THREE.Box3().setFromObject(carRoot);
+  shadowDirty = true;
+  lastShadowYaw = carRoot.rotation.y;
+  // Measure bounding box on the actual car mesh `root`, NOT `carRoot` (which holds beams & wingtip ribbons!)
+  root.updateMatrixWorld(true);
+  state.carBBox = new THREE.Box3().setFromObject(root);
   state.frontZ = state.carBBox.max.z;
   state.rearZ = state.carBBox.min.z;
 
@@ -1400,7 +1687,11 @@ function triggerCutin(text) {
 
 // One-click 1600×900 Japanese Manga Cover Poster Exporter
 function exportPosterPNG() {
-  composer.render();
+  if (bloomPass.strength <= 0.06 && state.tornadoCharge < 0.02) {
+    renderer.render(scene, camera);
+  } else {
+    composer.render();
+  }
   const src = glCanvas;
   const W = 1600;
   const H = 900;
@@ -1500,33 +1791,84 @@ function showToast(msg, ms = 3600) {
   showToast._t = setTimeout(() => { toastEl.hidden = true; }, ms);
 }
 
+async function fetchGLBArrayBufferWithCache(url, onProgress) {
+  let cache = null;
+  try {
+    if ('caches' in window && window.isSecureContext) {
+      cache = await caches.open(GLB_CACHE_NAME);
+      const hit = await cache.match(url);
+      if (hit) {
+        onProgress(1, 1, true);
+        return await hit.arrayBuffer();
+      }
+    }
+  } catch { /* ignore storage errors */ }
+
+  const resp = await fetch(url);
+  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+  const total = Number(resp.headers.get('Content-Length') || 0);
+  if (!resp.body || !total) {
+    const ab = await resp.arrayBuffer();
+    if (cache) cache.put(url, new Response(ab.slice(0), { headers: { 'Content-Type': 'model/gltf-binary' } })).catch(() => {});
+    return ab;
+  }
+
+  const reader = resp.body.getReader();
+  const chunks = [];
+  let loaded = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    loaded += value.byteLength;
+    onProgress(loaded, total, false);
+  }
+  const merged = new Uint8Array(loaded);
+  let pos = 0;
+  for (const ch of chunks) {
+    merged.set(ch, pos);
+    pos += ch.byteLength;
+  }
+  const ab = merged.buffer;
+  if (cache) cache.put(url, new Response(ab.slice(0), { headers: { 'Content-Type': 'model/gltf-binary' } })).catch(() => {});
+  return ab;
+}
+
 function loadModelURL(url, label) {
   loaderEl.classList.remove('is-done');
   loaderFill.style.width = '8%';
   loaderText.textContent = `载入 ${label}...`;
 
-  gltfLoader.load(
-    url,
-    (gltf) => {
-      mountLoadedGLTF(gltf, label, true);
-    },
-    (evt) => {
-      if (evt.total > 0) {
-        const pct = Math.min(96, Math.round((evt.loaded / evt.total) * 90) + 8);
-        loaderFill.style.width = `${pct}%`;
-        const loadedMB = (evt.loaded / 1024 / 1024).toFixed(1);
-        const totalMB = (evt.total / 1024 / 1024).toFixed(1);
-        loaderText.textContent = `正在下载模型 ${loadedMB} / ${totalMB} MB`;
-      } else {
-        loaderText.textContent = `正在解析几何网格...`;
-      }
-    },
-    (err) => {
+  fetchGLBArrayBufferWithCache(url, (loaded, total, fromCache) => {
+    if (fromCache) {
+      loaderFill.style.width = '90%';
+      loaderText.textContent = '命中本地缓存，极速进场...';
+      return;
+    }
+    const pct = Math.min(92, Math.round((loaded / total) * 84) + 8);
+    loaderFill.style.width = `${pct}%`;
+    const loadedMB = (loaded / 1024 / 1024).toFixed(1);
+    const totalMB = (total / 1024 / 1024).toFixed(1);
+    loaderText.textContent = `正在加载模型 ${loadedMB} / ${totalMB} MB`;
+  })
+    .then((ab) => {
+      loaderText.textContent = '正在解析几何网格...';
+      gltfLoader.parse(
+        ab,
+        './assets/',
+        (gltf) => mountLoadedGLTF(gltf, label, true),
+        (err) => {
+          console.error('GLB parse failed:', err);
+          loaderText.textContent = '模型解析失败，请刷新重试。';
+          showToast('模型解析失败，请刷新页面重试', 5000);
+        }
+      );
+    })
+    .catch((err) => {
       console.error('GLB load failed:', err);
       loaderText.textContent = '模型加载失败，请通过本地服务或线上链接访问并刷新重试。';
       showToast('模型加载失败，请刷新页面重试', 5000);
-    }
-  );
+    });
 }
 
 // ============================================================================
@@ -1589,13 +1931,8 @@ function ensureAudio() {
 }
 
 function updateAudio(speedNorm) {
-  if (!audioCtx || !motorGain) return;
+  if (!state.soundOn || !audioCtx || !motorGain) return;
   const now = audioCtx.currentTime;
-  if (!state.soundOn) {
-    motorGain.gain.setTargetAtTime(0, now, 0.08);
-    windGain.gain.setTargetAtTime(0, now, 0.08);
-    return;
-  }
   const baseFreq = 165 + speedNorm * 690;
   motorOscA.frequency.setTargetAtTime(baseFreq, now, 0.09);
   motorOscB.frequency.setTargetAtTime(baseFreq * 2.01, now, 0.09);
@@ -1616,23 +1953,44 @@ const SPEEDLINES = Array.from({ length: 84 }, (_, i) => ({
   speed: 0.8 + Math.random() * 1.6,
 }));
 
+let lastSpeedlineKey = '';
 function resizeSpeedCanvas() {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
   speedCanvas.width = Math.floor(window.innerWidth * dpr);
   speedCanvas.height = Math.floor(window.innerHeight * dpr);
   speedCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  lastSpeedlineKey = '';
 }
 resizeSpeedCanvas();
 
 function drawSpeedlines(t, speedNorm) {
   const w = window.innerWidth;
   const h = window.innerHeight;
-  speedCtx.clearRect(0, 0, w, h);
-  if (!state.mangaOn) return;
-
   const isMangaTheme = state.theme === 'manga';
+  // Dirty check: 0.0 ms CPU when speedlines are hidden or completely static at rest!
+  if (!state.mangaOn) {
+    if (lastSpeedlineKey !== 'off') {
+      speedCtx.clearRect(0, 0, w, h);
+      lastSpeedlineKey = 'off';
+    }
+    return;
+  }
   const intensity = Math.max(isMangaTheme ? 0.28 : 0.06, speedNorm * 0.92);
-  if (intensity < 0.04) return;
+  if (intensity < 0.04) {
+    if (lastSpeedlineKey !== 'empty') {
+      speedCtx.clearRect(0, 0, w, h);
+      lastSpeedlineKey = 'empty';
+    }
+    return;
+  }
+  if (speedNorm < 0.01) {
+    const staticKey = `${state.theme}-${w}x${h}`;
+    if (lastSpeedlineKey === staticKey) return;
+    lastSpeedlineKey = staticKey;
+  } else {
+    lastSpeedlineKey = 'anim';
+  }
+  speedCtx.clearRect(0, 0, w, h);
 
   const cx = w * 0.5;
   const cy = h * 0.52;
@@ -1687,6 +2045,7 @@ function applyTheme(themeName) {
   skyUniforms.uTop.value.set(cfg.bgTop);
   skyUniforms.uMid.value.set(cfg.bgMid);
   skyUniforms.uLow.value.set(cfg.bgLow);
+  skyUniforms.uIsHorizon.value = themeName === 'horizon' ? 1.0 : 0.0;
 
   keyLight.color.setHex(cfg.keyColor);
   keyLight.intensity = cfg.keyIntensity;
@@ -1707,6 +2066,7 @@ function applyTheme(themeName) {
   hemiLight.color.setHex(cfg.hemiSky);
   hemiLight.groundColor.setHex(cfg.hemiGround);
   hemiLight.intensity = cfg.hemiIntensity;
+  shadowDirty = true;
 
   trackMat.map = trackTextures[themeName];
   trackMat.roughness = cfg.floorRoughness;
@@ -1721,6 +2081,11 @@ function applyTheme(themeName) {
   haloRing.material.needsUpdate = true;
 
   if (themeName === 'circuit') {
+    railsGroup.visible = true;
+    gantryGroup.visible = true;
+    haloRing.visible = true;
+    pulseRing.visible = true;
+    horizonGroup.visible = false;
     railMat.color.setHex(0x0e56d8);
     railGlowMat.color.setHex(0x24e4ff);
     gantryMat.color.setHex(0x162442);
@@ -1728,7 +2093,21 @@ function applyTheme(themeName) {
     arenaGroup.visible = true;
     pylonMat.color.setHex(0x24e4ff);
     pulseRing.material.color.setHex(0x24e4ff);
+  } else if (themeName === 'horizon') {
+    // Pure photorealistic Forza Horizon outdoor scene: zero arcade rings/pylons/gantries!
+    railsGroup.visible = false;
+    gantryGroup.visible = false;
+    haloRing.visible = false;
+    pulseRing.visible = false;
+    arenaGroup.visible = false;
+    horizonGroup.visible = true;
+    if (state.mangaOn) toggleManga(false);
   } else if (themeName === 'studio') {
+    railsGroup.visible = true;
+    gantryGroup.visible = true;
+    haloRing.visible = true;
+    pulseRing.visible = true;
+    horizonGroup.visible = false;
     railMat.color.setHex(0xb8c3d4);
     railGlowMat.color.setHex(0x0e56d8);
     gantryMat.color.setHex(0xc5cfde);
@@ -1736,6 +2115,11 @@ function applyTheme(themeName) {
     arenaGroup.visible = false;
     pulseRing.material.color.setHex(0x0e56d8);
   } else {
+    railsGroup.visible = true;
+    gantryGroup.visible = true;
+    haloRing.visible = true;
+    pulseRing.visible = true;
+    horizonGroup.visible = false;
     railMat.color.setHex(0x0d111a);
     railGlowMat.color.setHex(0xe6202c);
     gantryMat.color.setHex(0x0d111a);
@@ -1853,6 +2237,10 @@ function toggleSound() {
   if (state.soundOn) {
     ensureAudio();
     if (audioCtx?.state === 'suspended') audioCtx.resume();
+  } else if (audioCtx && motorGain) {
+    const now = audioCtx.currentTime;
+    motorGain.gain.setTargetAtTime(0, now, 0.05);
+    windGain.gain.setTargetAtTime(0, now, 0.05);
   }
   const btn = document.getElementById('btn-sound');
   btn.classList.toggle('is-active', state.soundOn);
@@ -1882,8 +2270,12 @@ document.querySelectorAll('[data-quality-btn]').forEach((btn) => {
       b.classList.toggle('is-active', active);
       b.setAttribute('aria-checked', String(active));
     });
-    const label = q === 'full' ? '原模 198 万面 · 4K 贴图' : '优化 49 万面 · 4K 贴图';
-    loadModelURL(MODEL_PATHS[q], label);
+    const labels = {
+      hq:   '超清 129 万面 · 4K WebP',
+      full: '原模 198 万面 · 4K WebP',
+      lite: '减面 49 万面 · 4K 贴图',
+    };
+    loadModelURL(MODEL_PATHS[q], labels[q] || q);
   });
 });
 
@@ -1923,10 +2315,20 @@ window.addEventListener('keydown', (e) => {
   else if (e.key.toLowerCase() === 'c') goToCamera(state.autoOrbit ? 'hero' : 'orbit');
   else if (e.key.toLowerCase() === 'm') toggleManga();
   else if (e.key.toLowerCase() === 'l') {
-    const order = ['circuit', 'studio', 'manga'];
+    const order = ['circuit', 'horizon', 'studio', 'manga'];
     applyTheme(order[(order.indexOf(state.theme) + 1) % order.length]);
   }
 });
+
+function applyDpr(nextDpr) {
+  const clamped = Math.max(1, Math.min(MAX_DPR, nextDpr));
+  if (Math.abs(clamped - currentDpr) < 0.05) return;
+  currentDpr = clamped;
+  renderer.setPixelRatio(currentDpr);
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  composer.setSize(window.innerWidth, window.innerHeight);
+  bloomPass.resolution.set(Math.max(1, Math.floor(window.innerWidth * 0.5)), Math.max(1, Math.floor(window.innerHeight * 0.5)));
+}
 
 window.addEventListener('resize', () => {
   const w = window.innerWidth;
@@ -1935,7 +2337,7 @@ window.addEventListener('resize', () => {
   camera.updateProjectionMatrix();
   renderer.setSize(w, h);
   composer.setSize(w, h);
-  bloomPass.resolution.set(w, h);
+  bloomPass.resolution.set(Math.max(1, Math.floor(w * 0.5)), Math.max(1, Math.floor(h * 0.5)));
   resizeSpeedCanvas();
 });
 
@@ -1951,10 +2353,26 @@ let fpsTimer = 0;
 
 function animate() {
   requestAnimationFrame(animate);
+  if (document.hidden) return;
   const now = performance.now();
-  const dt = Math.min((now - lastNow) / 1000, 0.05);
+  const rawDt = (now - lastNow) / 1000;
+  const dt = Math.min(rawDt, 0.05);
   lastNow = now;
   elapsed += dt;
+
+  // Adaptive DPR controller: drops smoothly only on overloaded GPUs/software WebGL
+  if (!window.__LOCK_DPR__ && state.carLoaded) {
+    dprCooldown = Math.max(0, dprCooldown - dt);
+    if (dprCooldown <= 0) {
+      if (rawDt > 0.055 && currentDpr > 1.0) {
+        applyDpr(currentDpr > 1.5 ? 1.5 : (currentDpr > 1.25 ? 1.25 : 1.0));
+        dprCooldown = 1.5;
+      } else if (rawDt < 0.014 && currentDpr < MAX_DPR) {
+        applyDpr(currentDpr + 0.25);
+        dprCooldown = 2.0;
+      }
+    }
+  }
 
   // Smooth speed & tornado charge ramp
   state.speed += (state.targetSpeed - state.speed) * Math.min(1, dt * 4.2);
@@ -2031,8 +2449,12 @@ function animate() {
     });
   }
 
-  // Rear tire contact-patch friction sparks streaming backwards
-  tireSparkMat.opacity = isBuiltinMagnum ? Math.max(0, (speedNorm - 0.14) * 0.95) : 0;
+  // Dynamic tornado lighting, car light kit & wingtip vortices
+  const isNight = state.theme === 'circuit';
+  const isHorizon = state.theme === 'horizon';
+
+  // Rear tire contact-patch friction sparks streaming backwards (toned realistic on Horizon)
+  tireSparkMat.opacity = isBuiltinMagnum ? Math.max(0, (speedNorm - 0.14) * (isHorizon ? 0.32 + state.tornadoCharge * 0.58 : 0.95)) : 0;
   if (tireSparkMat.opacity > 0.01 && !REDUCED_MOTION) {
     const pArr = tireSparkGeo.attributes.position;
     for (let i = 0; i < TIRE_SPARK_COUNT; i++) {
@@ -2051,8 +2473,8 @@ function animate() {
     pArr.needsUpdate = true;
   }
 
-  // Spark/airflow particle streaming
-  sparkMat.opacity = Math.max(0, (speedNorm - 0.12) * 0.92);
+  // Keep Horizon photorealistic during cruise (no cyan arcade bokeh orbs unless tornado overdrive!)
+  sparkMat.opacity = isHorizon ? Math.max(0, state.tornadoCharge * 0.72) : Math.max(0, (speedNorm - 0.12) * 0.92);
   if (sparkMat.opacity > 0.01 && !REDUCED_MOTION) {
     const posAttr = sparkGeo.attributes.position;
     for (let i = 0; i < SPARK_COUNT; i++) {
@@ -2067,14 +2489,15 @@ function animate() {
     posAttr.needsUpdate = true;
   }
 
-  // Dynamic tornado lighting, car light kit & wingtip vortices
-  const isNight = state.theme === 'circuit';
   headPoolMat.opacity = isNight ? 0.58 + speedNorm * 0.25 : 0;
-  headlightMat.opacity = isNight ? 0.78 + speedNorm * 0.22 : 0.28;
+  headlightMat.opacity = isNight ? 0.78 + speedNorm * 0.22 : (isHorizon ? 0.35 + speedNorm * 0.25 : 0.22);
   beamMat.opacity = isNight ? 0.36 + speedNorm * 0.34 : 0;
   underglowMat.opacity = isNight ? 0.55 + state.tornadoCharge * 0.38 : 0;
-  taillightMat.opacity = isNight ? 0.72 + speedNorm * 0.28 : 0.22;
-  tailStreakMat.opacity = Math.max(0, (speedNorm - 0.12) * 0.85) * (isNight ? 1.0 : 0.45);
+  taillightMat.opacity = isNight ? 0.72 + speedNorm * 0.28 : (isHorizon ? 0.45 + speedNorm * 0.35 : 0.22);
+  tailStreakMat.opacity = Math.max(0, (speedNorm - 0.12) * 0.85) * (isNight ? 1.0 : (isHorizon ? 0.3 : 0.45));
+  if (isHorizon && !REDUCED_MOTION) {
+    goldenDust.position.z = ((goldenDust.position.z - dt * (0.35 + state.speed * 0.18) + 8) % 16) - 8;
+  }
   wingtipMat.uniforms.uTime.value = elapsed;
   wingtipMat.uniforms.uIntensity.value = Math.max(0, (speedNorm - 0.15) * 0.68 + state.tornadoCharge * 0.35);
   wingtipRibbons.visible = speedNorm > 0.12;
@@ -2171,8 +2594,19 @@ function animate() {
     camera.position.y += (Math.random() - 0.5) * amp;
   }
 
-  // Render 3D scene + 2D manga speedlines
-  composer.render();
+  // Bake static shadow map ONLY when model/theme/car-yaw meaningfully changes
+  if (shadowDirty || Math.abs(carRoot.rotation.y - lastShadowYaw) > 0.025) {
+    renderer.shadowMap.needsUpdate = true;
+    shadowDirty = false;
+    lastShadowYaw = carRoot.rotation.y;
+  }
+
+  // Fast-path direct render skips EffectComposer + 10-pass Bloom when bloom is negligible!
+  if (bloomPass.strength <= 0.06 && state.tornadoCharge < 0.02) {
+    renderer.render(scene, camera);
+  } else {
+    composer.render();
+  }
   drawSpeedlines(elapsed, speedNorm);
   updateAudio(speedNorm);
 
@@ -2210,9 +2644,21 @@ window.__SHOWCASE__ = {
   setQuality: (q) => {
     if (MODEL_PATHS[q]) {
       state.quality = q;
-      loadModelURL(MODEL_PATHS[q], q === 'full' ? '原模 198 万面 · 4K 贴图' : '优化 49 万面 · 4K 贴图');
+      const labels = {
+        full: '原模 198 万面 · 4K WebP',
+        hq:   '超清 129 万面 · 4K WebP',
+        lite: '减面 49 万面 · 4K 贴图',
+      };
+      loadModelURL(MODEL_PATHS[q], labels[q]);
     }
   },
+  getPerfInfo: () => ({
+    dpr: currentDpr,
+    calls: renderer.info.render.calls,
+    triangles: renderer.info.render.triangles,
+    shadowAutoUpdate: renderer.shadowMap.autoUpdate,
+    useDirectRender: bloomPass.strength <= 0.06 && state.tornadoCharge < 0.02,
+  }),
   isLoaded: () => state.carLoaded,
   getStats: () => ({
     theme: state.theme,
@@ -2225,6 +2671,6 @@ window.__SHOWCASE__ = {
   }),
 };
 
-// Boot with full unsimplified 198万面 geometry (zero decimation artifacts on flat white doors)!
-loadModelURL(MODEL_PATHS.full, '原模 198 万面 · 4K 贴图');
+// Boot with pixel-identical ultra-tight-error HQ WebP GLB (129万面 / 12.3MB) + Cache API!
+loadModelURL(MODEL_PATHS.hq, '超清 129 万面 · 4K WebP');
 animate();

@@ -42,6 +42,25 @@
   --sfx-shadow: #0E56D8;
 }
 
+html[data-theme="horizon"] {
+  --bg: #232A38;
+  --bg-glow: #E8A670;
+  --surface: rgba(20, 24, 32, 0.56);
+  --surface-strong: rgba(18, 22, 30, 0.88);
+  --text: #FAF7F2;
+  --text-muted: rgba(250, 244, 236, 0.78);
+  --border: rgba(255, 245, 230, 0.22);
+  --accent: #E87D35;
+  --accent-text: #FFFFFF;
+  --shadow-ink: rgba(0, 0, 0, 0.45);
+  --halftone-color: rgba(232, 125, 53, 0.14);
+  --corner-color: rgba(255, 245, 230, 0.35);
+  --ghost-title: rgba(255, 245, 230, 0.05);
+  --sfx-primary: #FFD996;
+  --sfx-stroke: #1B1F28;
+  --sfx-shadow: #C24E1A;
+}
+
 html[data-theme="studio"] {
   --bg: #E8EDF4;
   --bg-glow: #FFFFFF;
@@ -459,6 +478,21 @@ html[data-theme="manga"] .brand-title {
   letter-spacing: 0.08em;
   color: var(--cobalt-bright);
   transform: skewX(-8deg);
+}
+
+html[data-theme="horizon"] .brand-title,
+html[data-theme="horizon"] .speed-value {
+  text-shadow: 0 2px 14px rgba(18, 22, 32, 0.72), 0 1px 3px rgba(0, 0, 0, 0.65);
+}
+
+html[data-theme="horizon"] .brand-sub {
+  color: #FFE0B5;
+  text-shadow: 0 1px 8px rgba(18, 22, 32, 0.8);
+}
+
+html[data-theme="horizon"] .speed-state {
+  color: #FFE0B5;
+  text-shadow: 0 1px 8px rgba(18, 22, 32, 0.8);
 }
 
 html[data-theme="studio"] .brand-sub,

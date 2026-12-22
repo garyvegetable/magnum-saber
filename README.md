@@ -10,8 +10,9 @@
 - **镜头机位**：`全景` / `贴地` / `侧影` / `尾翼` / `俯视` / `环绕`（快捷键 `1–5`、`C`、`R` 复位）
 - **漫画开关（`M`）**：随时切换纯 3D 检视与漫画拟声词/集中线覆盖层
 - **双精度模型切换（「图鉴」面板）**：
-  - 原模版（默认）：`assets/magnum_saber_full.glb`（约 19.3 MB，198 万原始面零减面，4K/2K 贴图）
-  - 减面版：`assets/magnum_saber_lite.glb`（约 11.8 MB，49.5 万面，适合低配设备）
+  - 超清版（默认）：`assets/magnum_saber_hq.glb`（约 12.3 MB，129 万面极低误差优化 + 8K 直转 4K WebP）
+  - 原模版：`assets/magnum_saber_full_webp.glb`（约 15.8 MB，198 万原始面零减面 + 4K WebP）
+- **性能优化**：静态阴影烘焙（省去每帧 129 万–198 万阴影三角面）、Half-Res Bloom、`工坊/原画` 直通渲染、集中线脏检查、自适应 DPR、Browser `Cache API` 本地缓存
 
 ## 本地启动
 
