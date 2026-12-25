@@ -41,7 +41,16 @@ html, body {
   padding: 14px 20px; pointer-events: none;
 }
 .hud-top > * { pointer-events: auto; }
-.hud-top-right { display: flex; gap: 8px; }
+.hud-top-right { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+
+.replay-badge {
+  position: fixed; left: 22px; top: 64px; z-index: 24;
+  background: rgba(230, 32, 44, 0.9); color: #FFFFFF;
+  font-size: 0.78rem; font-weight: 900; letter-spacing: 0.08em;
+  padding: 5px 12px; border-radius: 4px; border: 1.5px solid #FFD12B;
+  animation: warnBlink 600ms ease-in-out infinite alternate;
+}
+.replay-badge[hidden] { display: none; }
 
 .nav-back, .top-btn {
   appearance: none; text-decoration: none;
@@ -219,14 +228,18 @@ html, body {
 .overlay[hidden] { display: none; }
 
 .title-card {
-  width: min(540px, 100%);
-  background: rgba(8, 16, 36, 0.90);
+  width: min(620px, 100%);
+  background: rgba(8, 16, 36, 0.88);
   border: 2px solid rgba(36, 228, 255, 0.45);
-  border-radius: 12px; padding: 24px 26px;
+  border-radius: 12px; padding: 22px 24px;
   text-align: center;
   backdrop-filter: blur(14px);
   box-shadow: 0 24px 60px rgba(0,0,0,0.48);
 }
+.overlay-finish {
+  background: linear-gradient(90deg, rgba(4,10,24,0.18), rgba(4,10,24,0.52));
+}
+.finish-card { width: min(520px, 100%); }
 .title-kicker {
   font-size: 0.84rem; font-weight: 900; color: var(--gold);
   letter-spacing: 0.06em; margin-bottom: 6px;
@@ -243,11 +256,39 @@ html, body {
 
 /* Track & Setup Pickers */
 .picker-group { margin-top: 14px; text-align: left; }
+.picker-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
 .picker-label {
   font-size: 0.78rem; font-weight: 900; color: rgba(246,248,252,0.72);
   margin-bottom: 6px; letter-spacing: 0.04em;
 }
+.picker-head .picker-label { margin-bottom: 0; }
+.garage-toggle {
+  appearance: none; background: transparent; border: 1px solid rgba(36,228,255,0.45);
+  color: var(--cyan); font-family: var(--font-body); font-size: 0.75rem; font-weight: 700;
+  padding: 3px 9px; border-radius: 4px; cursor: pointer;
+}
 .picker-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.picker-row-4 { grid-template-columns: repeat(4, 1fr); }
+.pick-btn-loop.is-active {
+  background: linear-gradient(135deg, rgba(14,86,216,0.68), rgba(112,48,224,0.62));
+}
+.garage-panel {
+  margin-top: 8px; padding: 10px 12px; border-radius: 8px;
+  background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.14);
+  display: grid; gap: 7px;
+}
+.garage-panel[hidden] { display: none; }
+.part-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.part-row label { font-size: 0.78rem; font-weight: 700; color: rgba(246,248,252,0.8); min-width: 36px; }
+.part-opts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.part-opts button {
+  appearance: none; cursor: pointer;
+  background: rgba(255,255,255,0.07); color: #F6F8FC;
+  border: 1px solid rgba(255,255,255,0.22); border-radius: 5px;
+  font-family: var(--font-body); font-size: 0.74rem; font-weight: 700;
+  padding: 4px 10px;
+}
+.part-opts button.is-active { background: var(--cobalt); border-color: var(--gold); color: var(--gold); }
 .pick-btn {
   appearance: none; cursor: pointer; text-align: left;
   background: rgba(255,255,255,0.06);
@@ -340,8 +381,8 @@ html, body {
 
 @media (max-width: 780px) {
   .controls-hint { display: none; }
-  .picker-row { grid-template-columns: 1fr; gap: 6px; }
-  .pick-btn { flex-direction: row; justify-content: space-between; align-items: center; padding: 8px 12px; }
+  .picker-row, .picker-row-4 { grid-template-columns: 1fr 1fr; gap: 6px; }
+  .pick-btn { flex-direction: column; padding: 8px 10px; }
   .minimap { width: 96px; height: 96px; top: 58px; right: 12px; }
   .hud-tl { left: 12px; top: 58px; gap: 10px; }
   .turn-warn { top: 106px; font-size: 0.86rem; padding: 5px 14px; }
@@ -349,6 +390,7 @@ html, body {
   .hud-bl { left: 12px; bottom: 82px; width: 158px; }
   .hud-br { right: 12px; bottom: 82px; width: 152px; }
   .speed-num { font-size: 2.0rem; }
+  .nav-back, .top-btn { font-size: 0.76rem; padding: 5px 9px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
