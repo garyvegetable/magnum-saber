@@ -40,10 +40,10 @@ export const TRACK_DEFS = {
     tag: '高速 · 黄昏公路',
     theme: 'horizon',
     points: [
-      [  0, 0.0,   0], [  0, 0.0,  34], [  4, 0.3,  68], [ 28, 1.0,  86],
-      [ 60, 1.4,  80], [ 84, 1.0,  52], [ 90, 0.4,  18], [ 76, 0.0, -16],
-      [ 56, 0.2, -46], [ 28, 1.4, -68], [  0, 2.8, -82], [-34, 2.0, -80],
-      [-60, 0.8, -62], [-66, 0.2, -30], [-42, 0.0, -10], [-14, 0.0, -18],
+      [  0, 0.0,   0], [  0, 0.0,  40], [ 10, 0.4,  78], [ 42, 1.0,  96],
+      [ 80, 1.4,  88], [104, 1.0,  56], [106, 0.4,  16], [ 94, 0.0, -26],
+      [ 74, 0.2, -62], [ 46, 1.2, -88], [ 14, 2.2, -92], [-18, 1.6, -72],
+      [-24, 0.6, -40], [-10, 0.1, -18],
     ],
     boostPads: [
       { uStart: 0.05, uEnd: 0.085, lane:  1 },
@@ -60,10 +60,10 @@ export const TRACK_DEFS = {
     tag: '极限 · 火星连击',
     theme: 'night',
     points: [
-      [  0, 0.0,   0], [  0, 0.0,  26], [ 18, 0.4,  44], [ 40, 1.2,  32],
-      [ 46, 2.4,  10], [ 24, 3.2,  -4], [ 48, 4.4, -22], [ 44, 5.0, -50],
-      [ 16, 4.0, -64], [-14, 2.6, -54], [-38, 1.8, -68], [-58, 0.8, -46],
-      [-46, 0.4, -18], [-22, 0.2, -26], [-28, 1.6, -48], [ -8, 0.2, -24],
+      [  0, 0.0,   0], [  0, 0.0,  36], [ 18, 0.4,  64], [ 48, 1.2,  58],
+      [ 64, 2.2,  28], [ 42, 3.0,  -2], [ 58, 4.0, -34], [ 46, 4.6, -68],
+      [ 12, 3.8, -84], [-22, 2.4, -74], [-54, 1.4, -78], [-70, 0.8, -48],
+      [-50, 0.4, -22], [-20, 0.2, -46], [ -4, 0.1, -34],
     ],
     boostPads: [
       { uStart: 0.03, uEnd: 0.06,  lane:  1 },
@@ -153,11 +153,13 @@ export function createTrackData(trackId = 'jcjc') {
     };
   }
 
+  // Strict lateral-overlap check matching visual chevron pad bounds (no lane=0 wildcard!)
   function isBoostAtU(u, lane = 0) {
+    const padHalf = TRACK_WIDTH * 0.19; // matches visual single-lane width 0.38 * TRACK_WIDTH
     for (const z of def.boostPads) {
       if (u >= z.uStart && u <= z.uEnd) {
-        if (z.lane === 0 || lane === 0) return true;
-        return Math.sign(lane) === z.lane;
+        if (z.lane === 0) return true;
+        return Math.abs((lane - z.lane) * LANE_OFFSET) <= padHalf;
       }
     }
     return false;
@@ -317,6 +319,46 @@ export function buildTrackMesh(track) {
     side: THREE.DoubleSide,
   })));
 
+  // High-contrast red/white apex warning strips ONLY on genuinely lethal outer walls
+  // (where entry at 36 m/s exceeds 85% of atomic limit load 56 -> |k| > 0.0367 -> calibrated |k| > 0.052)
+  const DANGER_K = 0.052;
+  const dangerVerts = [], dangerUVs = [], dangerIdx = [];
+  let dQuad = 0;
+  for (let i = 0; i < segs; i++) {
+    const sA = samples[Math.floor(i * step) % SAMPLE_COUNT];
+    const sB = samples[Math.floor((i + 1) * step) % SAMPLE_COUNT];
+    const absK = Math.abs(sA.curvature);
+    if (absK < DANGER_K) continue;
+    const outerSign = sA.curvature > 0 ? -1 : 1; // matches physics.js scrapeSide (positive curvature bends +right, pushing car to -right)
+    const pA0 = sA.pos.clone().addScaledVector(sA.right, outerSign * (halfW - 0.035)).addScaledVector(sA.normal, 0.06);
+    const pA1 = pA0.clone().addScaledVector(sA.normal, railH - 0.04);
+    const pB0 = sB.pos.clone().addScaledVector(sB.right, outerSign * (halfW - 0.035)).addScaledVector(sB.normal, 0.06);
+    const pB1 = pB0.clone().addScaledVector(sB.normal, railH - 0.04);
+    dangerVerts.push(pA0.x, pA0.y, pA0.z, pA1.x, pA1.y, pA1.z, pB0.x, pB0.y, pB0.z, pB1.x, pB1.y, pB1.z);
+    const u0 = (i / 6), u1 = ((i + 1) / 6);
+    dangerUVs.push(u0, 0, u0, 1, u1, 0, u1, 1);
+    const b = dQuad * 4;
+    dangerIdx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+    dQuad++;
+  }
+  if (dQuad > 0) {
+    const dc = document.createElement('canvas');
+    dc.width = 128; dc.height = 64;
+    const dctx = dc.getContext('2d');
+    dctx.fillStyle = '#E6202C'; dctx.fillRect(0, 0, 128, 64);
+    dctx.fillStyle = '#F2F5FA';
+    dctx.beginPath(); dctx.moveTo(0, 64); dctx.lineTo(36, 0); dctx.lineTo(84, 0); dctx.lineTo(48, 64); dctx.closePath(); dctx.fill();
+    const dTex = new THREE.CanvasTexture(dc);
+    dTex.colorSpace = THREE.SRGBColorSpace;
+    dTex.wrapS = THREE.RepeatWrapping; dTex.wrapT = THREE.ClampToEdgeWrapping;
+    const dangerGeo = new THREE.BufferGeometry();
+    dangerGeo.setAttribute('position', new THREE.Float32BufferAttribute(dangerVerts, 3));
+    dangerGeo.setAttribute('uv', new THREE.Float32BufferAttribute(dangerUVs, 2));
+    dangerGeo.setIndex(dangerIdx);
+    dangerGeo.computeVertexNormals();
+    group.add(new THREE.Mesh(dangerGeo, new THREE.MeshBasicMaterial({ map: dTex, side: THREE.DoubleSide })));
+  }
+
   const underGeo = new THREE.BufferGeometry();
   underGeo.setAttribute('position', new THREE.Float32BufferAttribute(underVerts, 3));
   underGeo.setIndex(underIdx);
@@ -344,15 +386,18 @@ export function buildTrackMesh(track) {
     blending: THREE.AdditiveBlending,
     opacity: 0.94,
   });
+  const padBaseMat = new THREE.Matrix4();
   for (const z of track.boostPads) {
     const width = z.lane === 0 ? TRACK_WIDTH * 0.74 : TRACK_WIDTH * 0.38;
     const xOff = z.lane === 0 ? 0 : z.lane * LANE_OFFSET;
+    const padGeo = new THREE.PlaneGeometry(width, 1.25);
+    padGeo.rotateX(Math.PI / 2); // lays flat on XZ deck with apex pointing +Z (forward +tangent)
     for (let k = 0; k < 5; k++) {
       const u = THREE.MathUtils.lerp(z.uStart, z.uEnd, k / 4);
       const s = track.sampleAtS(u * length);
-      const pad = new THREE.Mesh(new THREE.PlaneGeometry(width, 1.25), boostMat);
-      pad.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(s.right, s.tangent, s.normal));
-      pad.position.copy(s.pos).addScaledVector(s.right, xOff).addScaledVector(s.normal, 0.05);
+      const pad = new THREE.Mesh(padGeo, boostMat);
+      pad.quaternion.setFromRotationMatrix(padBaseMat.makeBasis(s.right, s.normal, s.tangent));
+      pad.position.copy(s.pos).addScaledVector(s.right, xOff).addScaledVector(s.normal, 0.06);
       group.add(pad);
     }
   }
@@ -365,13 +410,15 @@ export function buildTrackMesh(track) {
     depthWrite: false,
     blending: THREE.AdditiveBlending,
   });
+  const jumpGeo = new THREE.PlaneGeometry(TRACK_WIDTH * 0.80, 1.1);
+  jumpGeo.rotateX(Math.PI / 2);
   for (const z of track.jumpZones) {
     for (let k = 0; k < 4; k++) {
       const u = THREE.MathUtils.lerp(z.uStart, z.uEnd, k / 3);
       const s = track.sampleAtS(u * length);
-      const pad = new THREE.Mesh(new THREE.PlaneGeometry(TRACK_WIDTH * 0.80, 1.1), jumpMat);
-      pad.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(s.right, s.tangent, s.normal));
-      pad.position.copy(s.pos).addScaledVector(s.normal, 0.055);
+      const pad = new THREE.Mesh(jumpGeo, jumpMat);
+      pad.quaternion.setFromRotationMatrix(padBaseMat.makeBasis(s.right, s.normal, s.tangent));
+      pad.position.copy(s.pos).addScaledVector(s.normal, 0.065);
       group.add(pad);
     }
   }

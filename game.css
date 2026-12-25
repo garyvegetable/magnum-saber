@@ -350,3 +350,12 @@ html, body {
   .hud-br { right: 12px; bottom: 82px; width: 152px; }
   .speed-num { font-size: 2.0rem; }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .impact-flash.is-go { opacity: 0.22; animation: none; }
+}

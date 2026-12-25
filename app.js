@@ -15,7 +15,6 @@ const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)').mat
 const MODEL_PATHS = {
   full: './assets/magnum_saber_full_webp.glb',
   hq:   './assets/magnum_saber_hq.glb',
-  lite: './assets/magnum_saber_lite.glb',
 };
 const GLB_CACHE_NAME = 'magnum-saber-glb-v1';
 
@@ -2273,7 +2272,6 @@ document.querySelectorAll('[data-quality-btn]').forEach((btn) => {
     const labels = {
       hq:   '超清 129 万面 · 4K WebP',
       full: '原模 198 万面 · 4K WebP',
-      lite: '减面 49 万面 · 4K 贴图',
     };
     loadModelURL(MODEL_PATHS[q], labels[q] || q);
   });
@@ -2647,7 +2645,6 @@ window.__SHOWCASE__ = {
       const labels = {
         full: '原模 198 万面 · 4K WebP',
         hq:   '超清 129 万面 · 4K WebP',
-        lite: '减面 49 万面 · 4K 贴图',
       };
       loadModelURL(MODEL_PATHS[q], labels[q]);
     }

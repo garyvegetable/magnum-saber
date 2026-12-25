@@ -17,32 +17,32 @@ export const TUNING_SETUPS = {
   plasma: {
     id: 'plasma',
     name: '等离子马达',
-    tag: '极速+8% · 易漂',
-    speedMult: 1.08,
-    accelMult: 1.10,
-    gripMult: 0.92,
-    chargeMult: 1.05,
-    battDrain: 1.75,
+    tag: '极速+12% · 海岸霸主',
+    speedMult: 1.12,
+    accelMult: 1.08,
+    gripMult: 0.95,
+    chargeMult: 0.98,
+    battDrain: 1.55,
   },
   atomic: {
     id: 'atomic',
     name: '原子均衡',
-    tag: '全能 · 稳健',
-    speedMult: 1.0,
-    accelMult: 1.0,
-    gripMult: 1.0,
-    chargeMult: 1.0,
-    battDrain: 1.40,
+    tag: '全能 · 立体杯王',
+    speedMult: 1.04,
+    accelMult: 1.06,
+    gripMult: 1.06,
+    chargeMult: 1.08,
+    battDrain: 1.32,
   },
   torque: {
     id: 'torque',
     name: '扭力弯道王',
-    tag: '抓地+22% · 快充',
-    speedMult: 0.96,
-    accelMult: 1.15,
-    gripMult: 1.22,
-    chargeMult: 1.25,
-    battDrain: 1.15,
+    tag: '抓地+34% · 发卡王',
+    speedMult: 0.91,
+    accelMult: 1.18,
+    gripMult: 1.34,
+    chargeMult: 1.24,
+    battDrain: 1.18,
   },
 };
 
@@ -128,13 +128,13 @@ export function stepRacer(racer, input, track, raceTime, dt = FIXED_DT, rival = 
     return events;
   }
 
-  // Trigger Magnum Tornado
+  // Trigger Magnum Tornado (dampens risk rather than instant full wipe!)
   if (input.tornado && racer.energy >= 100 && racer.tornadoTimer <= 0 && !racer.finished) {
     racer.energy = 0;
     racer.tornadoTimer = 3.2;
-    racer.risk = 0;
+    racer.risk *= 0.45;
     racer.tornadosUsed += 1;
-    racer.airVy = Math.max(racer.airVy, 7.2);
+    racer.airVy = Math.max(racer.airVy, absK < 0.045 ? 6.4 : 2.6);
     events.tornadoStart = true;
   }
 
@@ -154,20 +154,19 @@ export function stepRacer(racer, input, track, raceTime, dt = FIXED_DT, rival = 
     }
   }
 
-  // Lane-aware boost pad check!
-  const laneRounded = Math.abs(racer.lane) < 0.35 ? 0 : Math.sign(racer.lane);
-  const onBoost = track.isBoostAtU(sample.u, laneRounded);
+  // Continuous lateral-overlap boost pad check (eliminates center-seam wildcard!)
+  const onBoost = track.isBoostAtU(sample.u, racer.lane);
   if (onBoost && !racer.onBoostPad) {
     events.boostHit = true;
     racer.energy = Math.min(100, racer.energy + 10 * setup.chargeMult);
-    racer.speed = Math.min(52, racer.speed + 4.5);
+    racer.speed = Math.min(54, racer.speed + 4.5);
   }
   racer.onBoostPad = onBoost;
 
   const battFactor = 0.84 + 0.16 * (racer.battery / 100);
   const slipBonus = racer.slipstreaming ? 1.14 : 1.0;
   const maxStraightSpeed = inTornado
-    ? 51.0 * Math.max(1.0, setup.speedMult * 0.98)
+    ? 51.0 * Math.max(1.0, setup.speedMult * 0.99)
     : (onBoost ? 46.5 * setup.speedMult : 38.5 * setup.speedMult * battFactor * slipBonus);
   const accel = inTornado ? 49.0 : (onBoost ? 39.0 : 22.0 * setup.accelMult);
 
@@ -181,7 +180,7 @@ export function stepRacer(racer, input, track, raceTime, dt = FIXED_DT, rival = 
     racer.battery = Math.min(100, racer.battery + dt * 0.65);
   }
 
-  const hardCap = inTornado ? 54.0 : (onBoost ? 48.5 : maxStraightSpeed + 1.5);
+  const hardCap = inTornado ? 56.0 : (onBoost ? 50.0 : maxStraightSpeed + 1.5);
   if (racer.speed > hardCap) {
     racer.speed += (hardCap - racer.speed) * Math.min(1, dt * 4.5);
   }
@@ -190,27 +189,37 @@ export function stepRacer(racer, input, track, raceTime, dt = FIXED_DT, rival = 
   // Centrifugal corner risk with tuning grip multiplier + spark combo counter
   const lateralLoad = racer.speed * racer.speed * absK;
   const SAFE_LOAD = 36.0 * setup.gripMult;
-  const LIMIT_LOAD = 65.0 * setup.gripMult;
+  const LIMIT_LOAD = 70.0 * setup.gripMult;
 
-  if (!inTornado && racer.airHeight <= 0.15 && lateralLoad > SAFE_LOAD) {
-    racer.scraping = true;
-    racer.scrapeSide = sample.curvature >= 0 ? -1 : 1;
+  if (racer.airHeight <= 0.15 && lateralLoad > SAFE_LOAD) {
     const ratio = (lateralLoad - SAFE_LOAD) / (LIMIT_LOAD - SAFE_LOAD);
-    racer.energy = Math.min(100, racer.energy + dt * (12.0 + ratio * 16.5) * setup.chargeMult);
+    if (!inTornado) {
+      racer.scraping = true;
+      racer.scrapeSide = sample.curvature >= 0 ? -1 : 1;
+      racer.energy = Math.min(100, racer.energy + dt * (12.0 + ratio * 16.5) * setup.chargeMult);
 
-    // Spark Combo escalates while riding the sweet spot!
-    racer.comboTimer += dt;
-    if (racer.comboTimer >= 0.65) {
-      racer.comboTimer = 0;
-      racer.combo += 1;
-      if (racer.combo > racer.maxCombo) racer.maxCombo = racer.combo;
-      events.comboUp = racer.combo;
-    }
+      // Spark Combo escalates while riding the sweet spot!
+      racer.comboTimer += dt;
+      if (racer.comboTimer >= 0.65) {
+        racer.comboTimer = 0;
+        racer.combo += 1;
+        if (racer.combo > racer.maxCombo) racer.maxCombo = racer.combo;
+        events.comboUp = racer.combo;
+      }
 
-    if (ratio > 0.68) {
-      racer.risk = Math.min(1.05, racer.risk + dt * (0.42 + (ratio - 0.68) * 1.35));
+      if (ratio > 0.56) {
+        racer.risk = Math.min(1.05, racer.risk + dt * (0.58 + (ratio - 0.56) * 1.55));
+      } else {
+        racer.risk = Math.max(0, racer.risk - dt * 0.45);
+      }
     } else {
-      racer.risk = Math.max(0, racer.risk - dt * 0.45);
+      // Tornado softens corner risk (0.45x on extreme hairpins) instead of total invincibility
+      racer.scraping = false;
+      if (ratio > 0.92) {
+        racer.risk = Math.min(1.05, racer.risk + dt * (0.24 + (ratio - 0.92) * 0.55));
+      } else {
+        racer.risk = Math.max(0, racer.risk - dt * 0.65);
+      }
     }
 
     if (racer.risk >= 1.0 && !racer.finished) {
@@ -275,31 +284,41 @@ export function stepRacer(racer, input, track, raceTime, dt = FIXED_DT, rival = 
 }
 
 export function computeAIInput(ai, player, track) {
-  const ahead = track.sampleAtS(ai.s + 9.0);
-  const absK = Math.abs(ahead.curvature);
+  const aheadNear = track.sampleAtS(ai.s + Math.max(8.0, ai.speed * 0.30));
+  const aheadFar = track.sampleAtS(ai.s + Math.max(14.0, ai.speed * 0.52));
+  const absK = Math.max(Math.abs(aheadNear.curvature), Math.abs(aheadFar.curvature));
   const gap = player.totalDist - ai.totalDist;
-  const targetMax = absK > 0.032 ? 30.0 : (gap > 16 ? 40.5 : (gap < -24 ? 32.5 : 36.2));
+  const setup = TUNING_SETUPS[ai.setupId] || TUNING_SETUPS.atomic;
+  const curveCap = Math.sqrt((52.0 * setup.gripMult) / Math.max(0.008, absK));
+  const baseCap = gap > 18 ? 40.2 : (gap < -26 ? 33.0 : 36.6);
+  const targetMax = Math.min(baseCap, curveCap);
 
-  // AI gently chases upcoming boost pad lane!
   let laneDir = 0;
-  const aheadU = ahead.u;
+  const aheadU = aheadNear.u;
   for (const pad of track.boostPads) {
-    if (aheadU >= pad.uStart - 0.03 && aheadU <= pad.uEnd && pad.lane !== 0) {
+    if (aheadU >= pad.uStart - 0.04 && aheadU <= pad.uEnd && pad.lane !== 0) {
       laneDir = pad.lane;
       break;
     }
   }
   return {
     throttle: ai.speed < targetMax,
-    brake: ai.speed > targetMax + 4.5,
-    tornado: ai.energy >= 100 && absK < 0.02 && !ai.finished && gap > -4,
+    brake: ai.speed > targetMax + 2.5,
+    tornado: ai.energy >= 100 && absK < 0.025 && !ai.finished && gap > -4,
     laneDir,
   };
 }
 
-export function getFinishRank(timeSec, won, courseOuts, maxCombo = 0) {
-  if (won && courseOuts === 0 && (timeSec < 36 || maxCombo >= 4)) return 'S';
+export const RANK_THRESHOLDS = {
+  jcjc:    { sTime: 30.5, bTime: 39.0 },
+  horizon: { sTime: 33.5, bTime: 44.0 },
+  hairpin: { sTime: 38.5, bTime: 48.0 },
+};
+
+export function getFinishRank(timeSec, won, courseOuts, maxCombo = 0, trackId = 'jcjc') {
+  const th = RANK_THRESHOLDS[trackId] || RANK_THRESHOLDS.jcjc;
+  if (won && courseOuts === 0 && timeSec <= th.sTime) return 'S';
   if (won && courseOuts <= 1) return 'A';
-  if (won || timeSec < 50) return 'B';
+  if (won || timeSec <= th.bTime) return 'B';
   return 'C';
 }
